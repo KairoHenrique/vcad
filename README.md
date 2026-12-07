@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KairoHenrique/vcad/releases"><img src="https://img.shields.io/badge/versão-2.1.6-e9b949?style=for-the-badge" alt="Versão 2.1.6" /></a>
+  <a href="https://github.com/KairoHenrique/vcad/releases"><img src="https://img.shields.io/badge/versão-2.1.7-e9b949?style=for-the-badge" alt="Versão 2.1.7" /></a>
   <a href="https://github.com/KairoHenrique/vcad"><img src="https://img.shields.io/badge/Android-APK%20nativo-black?style=for-the-badge&logo=android&logoColor=white" alt="Android" /></a>
   <a href="https://github.com/KairoHenrique/vcad/blob/master/updates/latest.json"><img src="https://img.shields.io/badge/atualização-automática-0B3D91?style=for-the-badge" alt="Update" /></a>
 </p>
@@ -27,7 +27,7 @@
 | | |
 |---|---|
 | **Repositório** | [github.com/KairoHenrique/vcad](https://github.com/KairoHenrique/vcad) |
-| **Versão** | `2.1.6` (`versionCode` 10) |
+| **Versão** | `2.1.7` (`versionCode` 11) |
 | **Plataforma** | Android (APK / development build) |
 | **Idioma** | Português (BR) |
 | **Dados** | 100% locais (SQLite + AsyncStorage) |
@@ -44,20 +44,23 @@
 
 1. [Visão geral](#1-visão-geral)
 2. [Para quem é](#2-para-quem-é)
-3. [O que o app faz](#3-o-que-o-app-faz)
-4. [Fluxo do dia a dia](#4-fluxo-do-dia-a-dia)
-5. [Seu Coach (IA)](#5-seu-coach-ia)
-6. [Dieta inteligente](#6-dieta-inteligente)
+3. [Primeiros passos](#3-primeiros-passos)
+4. [Abas do app](#4-abas-do-app)
+5. [Exemplos de uso](#5-exemplos-de-uso)
+6. [Início e saldo do dia](#6-início-e-saldo-do-dia)
+7. [Treino](#7-treino)
 
 </td>
 <td width="50%" valign="top">
 
-7. [Peso e bioimpedância](#7-peso-e-bioimpedância)
-8. [Atualizações no celular](#8-atualizações-no-celular)
-9. [Privacidade](#9-privacidade)
-10. [Stack e build](#10-stack-e-build)
-11. [Estrutura do repo](#11-estrutura-do-repo)
-12. [Autor](#12-autor)
+8. [Dieta](#8-dieta)
+9. [Peso e bioimpedância](#9-peso-e-bioimpedância)
+10. [Seu Coach (IA)](#10-seu-coach-ia)
+11. [Dados e evolução](#11-dados-e-evolução)
+12. [Atualizações no celular](#12-atualizações-no-celular)
+13. [Privacidade](#13-privacidade)
+14. [Stack, build e estrutura](#14-stack-build-e-estrutura)
+15. [Autor](#15-autor)
 
 </td>
 </tr>
@@ -67,21 +70,19 @@
 
 ## 1. Visão geral
 
-O **Vcad** é um app de academia feito para quem treina de verdade e quer acompanhar o corpo sem depender de planilha, WhatsApp ou cinco apps diferentes.
+O **Vcad** junta no mesmo app o que normalmente fica espalhado em planilha, WhatsApp e três aplicativos diferentes:
 
-Ele concentra no mesmo lugar:
+- **treino** — fichas, execução ao vivo, descanso, recordes
+- **dieta** — diário, metas, alimentos brasileiros, receitas
+- **peso / bioimpedância** — balança BLE + 16 métricas
+- **evolução** — gráficos do que você realmente registrou
+- **Seu Coach** — IA com a *sua* chave (BYOK), falando só de academia
 
-- **treino** (fichas, execução ao vivo, descanso, PRs)
-- **dieta** (diário, metas, alimentos BR, receitas)
-- **peso / bioimpedância** (balança BLE estilo OKOK + histórico)
-- **evolução** (gráficos de peso, macros, carga e consistência)
-- **Seu Coach** (IA com a sua chave — BYOK)
-
-Tudo roda **offline-first**: o banco fica no aparelho. Sem conta obrigatória, sem nuvem obrigatória. O visual é **monocromático preto e branco** — direto, sem distração.
+Tudo é **offline-first**: o banco fica no aparelho. Sem login obrigatório. Visual **preto e branco**, direto, sem distração.
 
 ### Em uma frase
 
-> Treino + dieta + balança + evolução + coach pessoal, no Android, com dados seus no seu celular.
+> Treino + dieta + balança + evolução + coach pessoal, no Android, com os seus dados no seu celular.
 
 ---
 
@@ -90,124 +91,242 @@ Tudo roda **offline-first**: o banco fica no aparelho. Sem conta obrigatória, s
 | Perfil | O que resolve |
 |--------|----------------|
 | Quem treina musculação / calistenia | Ficha, séries feitas vs esperadas, timer, histórico de carga |
-| Quem acompanha dieta | Diário por refeição, macros, água, meta calórica e déficit |
-| Quem usa balança de bioimpedância | Pesagem BLE, 16 métricas, comparação com a última |
-| Quem quer IA sem vender dado | Cola a própria API key (Gemini / OpenAI) e usa o **Seu Coach** |
+| Quem acompanha dieta de verdade | Diário por refeição, macros, água, meta e déficit |
+| Quem tem balança de bioimpedância | Pesagem BLE, 16 métricas, comparação com a última |
+| Quem quer IA sem entregar conta do app | Cola a própria API key e usa o **Seu Coach** |
 
 ---
 
-## 3. O que o app faz
+## 3. Primeiros passos
 
-### Início
+1. Instale o APK (Release do GitHub ou build local).  
+2. No onboarding, informe nome, sexo, idade, altura, peso, atividade e objetivo.  
+3. O app calcula **meta de kcal**, macros, água e passos.  
+4. (Opcional) Conecte **Health Connect / Samsung Health** no Início.  
+5. (Opcional) Em **Coach**, cole sua chave Gemini (ou OpenAI) — é a *sua* chave.  
+6. Monte uma ficha ou importe um JSON de `fichas/`.  
+7. Comece a lançar comida e treinos — o dashboard passa a fazer sentido.
 
-- Resumo do dia: comido × gasto, macros, água
-- Limite de kcal do dia + noção de déficit/superávit (manutenção média)
-- Samsung Health via **Health Connect** (passos, calorias ativas, etc.)
-- Calendário de treinos
-- Backup / restore em JSON
-
-### Treino
-
-- Fichas com exercícios, séries, reps e descanso
-- **Treino ao vivo por etapas** (não é um scroll infinito)
-- Pode voltar e corrigir séries; o fluxo segue sozinho depois
-- Timer de descanso flutuante
-- Coluna “anterior”, PR automático
-- Importar / exportar ficha em JSON
-
-### Dieta
-
-- Diário por refeição (café, almoço, lanche, jantar, pré/pós)
-- Editar item: botão no grupo ou segurando o lançamento
-- Metas de kcal e macros
-- Banco **TACO / BR offline** (~623 alimentos)
-- Receitas montadas por gramas
-- Scanner de código de barras + Open Food Facts
-- Ler rótulo ou prato por foto (visão Gemini → formulário para confirmar)
-
-### Peso
-
-- Conexão Bluetooth com balança OKOK
-- Laudo completo de **16 métricas** (peso, IMC, gordura, SMM, TMB…)
-- Organizar a ordem das métricas **segurando e arrastando** (estilo ícone de app)
-- Histórico e comparação com a última pesagem
-
-### Dados
-
-- Evolução de peso e % gordura
-- Calorias ingeridas × gasto
-- Carga / volume por exercício (só o que você registrou)
-- Distribuição de macros e consistência
+> Na primeira abertura o banco SQLite é criado e o catálogo TACO (~623 alimentos) é semeado localmente.
 
 ---
 
-## 4. Fluxo do dia a dia
+## 4. Abas do app
 
-```mermaid
-flowchart LR
-  A[Abrir o Vcad] --> B[Início: saldo do dia]
-  B --> C{O que fazer?}
-  C -->|Treinar| D[Treino ao vivo]
-  C -->|Comer| E[Diário / scanner / foto]
-  C -->|Pesar| F[Balança BLE]
-  C -->|Tirar dúvida| G[Seu Coach]
-  D --> H[Timer + séries]
-  E --> I[Macros atualizados]
-  F --> J[16 métricas]
-  G --> K[Ficha ou refeição com 1 toque]
-```
-
-1. Abre o app → vê o dia.  
-2. Treina na ficha → registra séries.  
-3. Lança comida (busca, código ou foto).  
-4. Pesa quando quiser → compara evolução.  
-5. Se precisar de plano ou ajuste, fala com o **Seu Coach**.
+| Aba | Função |
+|-----|--------|
+| **Início** | Saldo do dia, Health Connect, calendário, perfil, backup |
+| **Treino** | Fichas, treino ao vivo, exercícios, timer |
+| **Dieta** | Diário, receitas, alimentos, metas |
+| **Peso** | BLE, métricas, histórico |
+| **Coach** | Seu Coach (chat + ações 1 toque) |
+| **Dados** | Gráficos de evolução |
 
 ---
 
-## 5. Seu Coach (IA)
+## 5. Exemplos de uso
 
-Não é um chatbot genérico: é o **coach pessoal** do aluno no Vcad.
+### Exemplo A — Segunda-feira de treino + almoço
 
-- Usa a **sua** chave (Gemini ou OpenAI / compatível), guardada no Secure Store  
-- Pode usar (se você deixar) peso, dieta de hoje, treinos e metas do SQLite  
-- Monta ficha → botão **salvar no Treinos**  
-- Estima refeição → pergunta se registra → salva no Diário  
-- Só fala de academia, dieta e corpo (filtro de escopo)
+1. **Treino** → abre a ficha “Full Body A” → inicia treino ao vivo.  
+2. Faz agachamento `4×8`: preenche carga/reps; o app sugere a série anterior.  
+3. Ao terminar a série, usa o **timer** (ex.: 90s).  
+4. Depois do treino, **Dieta** → Almoço → **Alimento** → busca “Arroz branco cozido” → 150 g.  
+5. Lança “Peito de frango grelhado” 120 g.  
+6. No **Início**, vê kcal restantes e macros do dia.
 
-Na tela vazia ele te cumprimenta pelo nome do perfil:  
-*“Oi, Kairo — eu sou seu coach”*.
+### Exemplo B — Lanche industrial com código de barras
 
-> Prints / fotos aleatórias no chat **não** entram. Foto é só na Dieta, para rótulo ou prato.
+1. **Dieta** → **Alimentos** → **Escanear código**.  
+2. Mira o EAN da barra de proteína.  
+3. Se existir no Open Food Facts → salva no cache local e abre o lançamento.  
+4. Se não achar → abre **Novo alimento** já com o código preenchido → você completa kcal/macros e salva.
+
+### Exemplo C — Rótulo pela foto
+
+1. **Dieta** → **Ler por foto** → Câmera (ou Galeria).  
+2. Fotografa a tabela nutricional.  
+3. O Gemini Vision devolve nome, porção e macros **por 100 g**.  
+4. Você confere o formulário e salva no banco.
+
+### Exemplo D — Pedir ficha ao Seu Coach
+
+1. **Coach** → “Monta um ABC full body 3× na semana, foco hipertrofia, 45 min.”  
+2. Ele explica a lógica e manda a ficha estruturada.  
+3. Você toca **Salvar ficha** → ela aparece em **Treino**.
+
+### Exemplo E — Registrar o que comeu via chat
+
+1. “Almocei 4 colheres de arroz, feijão, 150 g de patinho e salada.”  
+2. O coach pergunta se pode registrar.  
+3. Você confirma → ele estima macros e oferece **Registrar no app**.  
+4. O item entra no diário da refeição certa.
+
+### Exemplo F — Pesagem na balança
+
+1. **Peso** → conectar / pesar na balança OKOK.  
+2. O app mostra o peso e grava bioimpedância.  
+3. Em **Métricas**, vê as 16 faixas.  
+4. Em **Organizar**, segura “Gordura %” e arrasta para cima se quiser ela no topo.
 
 ---
 
-## 6. Dieta inteligente
+## 6. Início e saldo do dia
 
-| Caminho | Como funciona |
-|---------|----------------|
-| **Busca local** | TACO + alimentos que você cadastrou |
-| **Marca / nome online** | Open Food Facts (BR), com cache no SQLite |
-| **Código de barras** | Câmera → OFF → se não achar, abre cadastro com o EAN preenchido |
-| **Foto** | Câmera ou galeria → Gemini Vision → preenche kcal/macros/100g para você confirmar |
+O card principal mostra:
 
-Tudo que entra no banco fica disponível offline nas próximas vezes.
+- **Comido** vs **limite do dia** (sua meta de kcal)
+- **Gasto** (TMB / Health Connect quando disponível)
+- Texto do tipo “X kcal abaixo/acima”
+- Linha de guia: déficit ou superávit alvo vs manutenção média (TDEE)
 
----
+### Water e Health
 
-## 7. Peso e bioimpedância
+- Atalhos de água (+250 / +500 / …) editáveis em **Metas**
+- Sync Samsung Health via Health Connect (passos, kcal ativas, etc.)
 
-- Escaneia e registra a balança BLE  
-- Mostra peso ao vivo e salva o histórico  
-- Relatório OKOK com faixas (baixo / saudável / excelente / alto…)  
-- Em **Organizar**: segura a métrica e arrasta para cima/baixo  
-- Sem “ocultar” — só ordem modular, do seu jeito  
+### Backup
+
+No perfil: exportar / importar JSON completo do app (treino, dieta, pesagens, preferências).
 
 ---
 
-## 8. Atualizações no celular
+## 7. Treino
 
-O app consulta o manifesto público deste repositório:
+### Fichas
+
+- Crie fichas com exercícios, séries esperadas, reps e descanso.  
+- Importe exemplos em `fichas/` (JSON).  
+- Exporte uma ficha para mandar para outro celular.
+
+### Treino ao vivo (por etapas)
+
+Não é uma lista eterna: você foca **um exercício por vez**.
+
+- Preenche séries (carga × reps)
+- Apaga série se errou
+- Volta no exercício anterior para corrigir
+- O app avança sozinho depois; setas também funcionam
+- Coluna **Anterior** = último treino daquele exercício
+- **PR** quando bate recorde
+
+### Timer de descanso
+
+Flutuante, com atalhos (25s, 30s, 50s, 90s, 120s, ±15s). Vibra / alerta ao zerar.
+
+---
+
+## 8. Dieta
+
+### Diário
+
+Refeições fixas:
+
+`Café da Manhã` · `Almoço` · `Lanche da Tarde` · `Jantar` · `Pré / Pós-Treino`
+
+Em cada grupo:
+
+- **Alimento** — busca no banco / receita  
+- **Só kcal** — lançamento rápido sem detalhar o alimento  
+- **Editar** — liga modo edição do grupo; toque ou lápis abrem o item  
+- **Segurar** o item também abre edição (nome, gramas, macros, refeição)  
+- Lixeira vermelha com confirmação
+
+### Metas
+
+- Limite de kcal do dia  
+- Proteína / carbo / gordura (g)  
+- Água (ml) e botões rápidos  
+
+O card do diário mostra **limite**, **restante**, manutenção média e faixa de déficit/superávit ideal pro objetivo (emagrecer, hipertrofia, etc.).
+
+### Alimentos (TACO + cache)
+
+- Busca por nome, categoria, marca ou código  
+- Badges: `TACO`, `OFF`, `SEU`  
+- Resultados online do Open Food Facts aparecem abaixo; ao tocar, grava no SQLite  
+
+### Scanner e foto
+
+| Botão | Fluxo |
+|-------|--------|
+| **Escanear código** | Câmera + mira + lanterna → OFF → cache ou cadastro com EAN |
+| **Ler por foto** | Câmera ou galeria → visão → formulário para confirmar |
+
+Códigos suportados no scanner: `ean13`, `ean8`, `upc_a`, `upc_e`.
+
+---
+
+## 9. Peso e bioimpedância
+
+### Pesagem
+
+1. Registre a balança (BLE).  
+2. Pese — o app lê o pacote e calcula / completa as métricas.  
+3. Compara com a última: diferença de peso, melhor dos 30 dias, falta para a meta.
+
+### 16 métricas (OKOK)
+
+Peso, IMC, gordura %, gordura kg, SMM %, SMM kg, músculo total, LBM, água, visceral, óssea, proteína, obesidade, TMB, idade metabólica…
+
+Cada card tem barra de faixa (baixo → excelente → alto) em P&B.
+
+### Organizar
+
+- **Organizar** → segura a linha → arrasta para cima/baixo (como ícone de app).  
+- As outras abrem espaço.  
+- **Salvar ordem**.  
+- Sem ocultar: todas ficam visíveis; só a ordem muda.
+
+---
+
+## 10. Seu Coach (IA)
+
+Identidade na UI: **Seu Coach** (não é um bot genérico).  
+Cumprimento: *“Oi, {seu nome} — eu sou seu coach”*.
+
+### Como conectar
+
+1. Íque na chave (escudo) no topo do Coach.  
+2. Escolha Gemini (recomendado) ou OpenAI / compatível.  
+3. Cole a API key — fica no **Secure Store**.  
+4. Modelo Gemini: o app tenta vários automaticamente se um falhar.
+
+### O que ele faz bem
+
+| Pedido (exemplo) | Resultado |
+|------------------|-----------|
+| “Monta upper/lower 4×” | Explica + botão salvar ficha |
+| “Ajusta meu volume de peito” | Usa seus treinos recentes (se “Usar meus dados” estiver on) |
+| “Registra esse almoço…” | Pergunta confirmação → card no diário |
+| “Estou em déficit de 400 kcal, ok?” | Cruza meta + o que você já comeu hoje |
+
+### O que ele *não* faz
+
+- Não analisa print do Samsung Health / balança no chat  
+- Não responde assunto fora de academia / dieta / corpo  
+- Não inventa seus números se o contexto estiver desligado  
+
+Toggle **Usar meus dados** + **Ver**: mostra o resumo humano (sem JSON cru) do que seria enviado.
+
+---
+
+## 11. Dados e evolução
+
+Gráficos monocromáticos:
+
+1. Peso e % gordura ao longo do tempo  
+2. Kcal ingeridas × gasto (7 / 30 dias)  
+3. Carga máxima e volume — **só exercícios com séries registradas**  
+4. Macros do dia + heatmap de consistência  
+
+Se não treinou o exercício, ele não aparece na evolução (evita lista poluída).
+
+---
+
+## 12. Atualizações no celular
+
+O app consulta o manifesto público:
 
 **[`updates/latest.json`](./updates/latest.json)**
 
@@ -215,40 +334,40 @@ O app consulta o manifesto público deste repositório:
 https://raw.githubusercontent.com/KairoHenrique/vcad/master/updates/latest.json
 ```
 
-Quando tem versão nova:
+Quando a `versionCode` do manifesto for **maior** que a instalada:
 
 | Botão | Efeito |
 |-------|--------|
-| **Atualizar agora** | Abre o link do APK (GitHub Release) |
-| **Depois** | Lembra de novo em ~24 h |
+| **Atualizar agora** | Abre o APK do Release |
+| **Depois** | Silencia ~24 h |
 | **Pular esta versão** | Não insiste nessa versão |
 
-Atualização crítica: `"force": true` ou `minVersionCode` maior que o build instalado.
+Forçar update: `"force": true` ou `minVersionCode` > build atual.
 
-### Publicar uma versão nova
+### Publicar versão nova
 
-1. Gere o APK e anexe no **GitHub Release** como `Vcad.apk` (ou ajuste `apkUrl`).  
-2. Atualize `updates/latest.json` (`version`, `versionCode`, `notes`).  
-3. Alinhe `app.json`, `package.json` e `src/config/appVersion.ts`.  
-4. `git push` — o app detecta sozinho.
+1. Bump em `app.json`, `package.json`, `src/config/appVersion.ts`.  
+2. Build do APK → Release no GitHub com asset `Vcad.apk`.  
+3. Atualize `updates/latest.json` (`version`, `versionCode`, `notes`, `apkUrl`).  
+4. `git push` — quem já tem o checador recebe o aviso.
 
 ---
 
-## 9. Privacidade
+## 13. Privacidade
 
 | Dado | Onde fica |
 |------|-----------|
 | Treino, dieta, pesagens | SQLite no aparelho |
 | Health Connect / BLE | Só no dispositivo |
 | Chave da IA | Secure Store (BYOK) |
-| Contexto enviado ao coach | Opt-in (“Usar meus dados”) |
-| Checagem de update | Só baixa o JSON público de versão; o APK só abre se a pessoa tocar em **Atualizar** |
+| Contexto do coach | Opt-in |
+| Update check | Só o JSON público; APK só se a pessoa tocar em Atualizar |
 
-Sem login obrigatório. Sem vender dado de treino/dieta.
+Sem login obrigatório. Sem nuvem obrigatória de treino/dieta.
 
 ---
 
-## 10. Stack e build
+## 14. Stack, build e estrutura
 
 | Camada | Tecnologia |
 |--------|------------|
@@ -257,9 +376,9 @@ Sem login obrigatório. Sem vender dado de treino/dieta.
 | Saúde | Health Connect |
 | Balança | `react-native-ble-plx` |
 | Câmera / foto | `expo-camera` · `expo-image-picker` |
-| Coach | Gemini / OpenAI via REST (BYOK) |
+| Coach | Gemini / OpenAI REST (BYOK) |
 
-> Precisa de **APK nativo** (módulos nativos). Não roda completo no Expo Go.
+> Precisa de **APK nativo**. Expo Go não carrega BLE / Health / câmera completa deste projeto.
 
 ```bash
 npm install
@@ -277,29 +396,27 @@ cd android
 
 Artefato: `android/app/build/outputs/apk/release/`.
 
----
-
-## 11. Estrutura do repo
+### Estrutura
 
 ```
 vcad/
-├── App.tsx                 # shell, abas, checagem de update
-├── app.json                # Expo + permissões
+├── App.tsx                 # shell, abas, modal de update
+├── app.json
 ├── updates/latest.json     # canal público de versão
-├── assets/                 # logo e ícones
+├── assets/
 ├── fichas/                 # exemplos de fichas JSON
-├── plugins/                # config nativa Android
+├── plugins/
 └── src/
-    ├── screens/            # Início, Treino, Dieta, Peso, Coach, Dados
-    ├── database/db.ts      # SQLite
-    ├── data/seedFoods.ts   # TACO offline
-    ├── services/           # BLE, Health, OFF, visão, update, coach
-    └── components/         # UI (scanner, update modal, charts…)
+    ├── screens/
+    ├── database/db.ts
+    ├── data/seedFoods.ts
+    ├── services/
+    └── components/
 ```
 
 ---
 
-## 12. Autor
+## 15. Autor
 
 <div align="center">
   <a href="https://github.com/KairoHenrique">
