@@ -1,0 +1,123 @@
+{
+  "app": "Vcad",
+  "type": "vcad_workout_plan",
+  "version": 1,
+  "exportedAt": "2026-12-07T12:00:00.000Z",
+  "plan": {
+    "nome": "Treino 3 — Full Body C + Cardio",
+    "descricao": "Full Body C com HIIT. Aquecimento 3–5 min. Ritmo: 1 dia sim, 1 dia não (Sex).",
+    "diasSemana": "Sex",
+    "items": [
+      {
+        "exerciseId": "ex_prancha_isometrica",
+        "exerciseNome": "Prancha Isométrica",
+        "seriesEsperadas": 3,
+        "repsEsperadas": "30s",
+        "descansoSeg": 45,
+        "observacoes": "Aquecimento / core"
+      },
+      {
+        "exerciseId": "ex_cadeira_extensora",
+        "exerciseNome": "Cadeira Extensora",
+        "seriesEsperadas": 3,
+        "repsEsperadas": "10-12",
+        "descansoSeg": 75,
+        "observacoes": ""
+      },
+      {
+        "exerciseId": "ex_puxada_frontal_fechada",
+        "exerciseNome": "Puxada frontal fechada",
+        "seriesEsperadas": 3,
+        "repsEsperadas": "10-12",
+        "descansoSeg": 90,
+        "observacoes": ""
+      },
+      {
+        "exerciseId": "ex_supino_inclinado_maquina",
+        "exerciseNome": "Supino inclinado na máquina",
+        "seriesEsperadas": 3,
+        "repsEsperadas": "10-12",
+        "descansoSeg": 90,
+        "observacoes": ""
+      },
+      {
+        "exerciseId": "ex_desenvolvimento_ombro",
+        "exerciseNome": "Desenvolvimento de ombro",
+        "seriesEsperadas": 3,
+        "repsEsperadas": "10-12",
+        "descansoSeg": 90,
+        "observacoes": ""
+      },
+      {
+        "exerciseId": "ex_cardio_hiit_misto",
+        "exerciseNome": "Cardio HIIT (esteira, bike ou elíptico)",
+        "seriesEsperadas": 1,
+        "repsEsperadas": "30 min",
+        "descansoSeg": 60,
+        "observacoes": "30 min totais — escolha esteira, bike ou elíptico"
+      }
+    ]
+  },
+  "embeddedExercises": [
+    {
+      "id": "ex_prancha_isometrica",
+      "nome": "Prancha Isométrica",
+      "categoria": "Abdômen/Core",
+      "equipamento": "Livre",
+      "musculosPrimarios": ["abs"],
+      "musculosSecundarios": ["obliques", "front_delts"],
+      "instrucoes": "Mantenha alinhamento; não deixe o quadril cair.",
+      "isCustom": true
+    },
+    {
+      "id": "ex_cadeira_extensora",
+      "nome": "Cadeira Extensora",
+      "categoria": "Pernas",
+      "equipamento": "Máquina",
+      "musculosPrimarios": ["quads"],
+      "musculosSecundarios": [],
+      "instrucoes": "Extensão controlada; evite estalar os joelhos.",
+      "isCustom": true
+    },
+    {
+      "id": "ex_puxada_frontal_fechada",
+      "nome": "Puxada frontal fechada",
+      "categoria": "Costas",
+      "equipamento": "Pulley",
+      "musculosPrimarios": ["lats"],
+      "musculosSecundarios": ["biceps", "upper_back"],
+      "instrucoes": "Pegada fechada; puxe até o peito alto.",
+      "isCustom": true
+    },
+    {
+      "id": "ex_supino_inclinado_maquina",
+      "nome": "Supino inclinado na máquina",
+      "categoria": "Peito",
+      "equipamento": "Máquina",
+      "musculosPrimarios": ["chest", "front_delts"],
+      "musculosSecundarios": ["triceps"],
+      "instrucoes": "Foco na porção superior do peito; controle a volta.",
+      "isCustom": true
+    },
+    {
+      "id": "ex_desenvolvimento_ombro",
+      "nome": "Desenvolvimento de ombro",
+      "categoria": "Ombros",
+      "equipamento": "Livre / Máquina",
+      "musculosPrimarios": ["front_delts", "side_delts"],
+      "musculosSecundarios": ["triceps", "traps"],
+      "instrucoes": "Empurre acima da cabeça sem arquear demais a lombar.",
+      "isCustom": true
+    },
+    {
+      "id": "ex_cardio_hiit_misto",
+      "nome": "Cardio HIIT (esteira, bike ou elíptico)",
+      "categoria": "Cardio",
+      "equipamento": "Cardio machine",
+      "musculosPrimarios": ["quads", "calves"],
+      "musculosSecundarios": ["glutes", "hamstrings"],
+      "instrucoes": "HIIT 30 min em esteira, bike ou elíptico.",
+      "isCustom": true
+    }
+  ]
+}

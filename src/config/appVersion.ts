@@ -1,0 +1,10 @@
+/** Versão instalada neste build — manter alinhada com app.json / package.json. */
+export const APP_VERSION = '2.1.6';
+export const APP_VERSION_CODE = 10;
+
+/**
+ * Manifesto público de atualização (repo GitHub).
+ * Ao publicar uma versão nova: suba o APK no Release e atualize updates/latest.json.
+ */
+export const APP_UPDATE_MANIFEST_URL =
+  'https://raw.githubusercontent.com/KairoHenrique/vcad/master/updates/latest.json';

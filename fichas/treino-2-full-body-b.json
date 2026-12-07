@@ -1,0 +1,141 @@
+{
+  "app": "Vcad",
+  "type": "vcad_workout_plan",
+  "version": 1,
+  "exportedAt": "2026-12-07T12:00:00.000Z",
+  "plan": {
+    "nome": "Treino 2 — Full Body B + Cardio",
+    "descricao": "Full Body B com HIIT. Aquecimento 3–5 min. Ritmo: 1 dia sim, 1 dia não (Qua).",
+    "diasSemana": "Qua",
+    "items": [
+      {
+        "exerciseId": "ex_prancha",
+        "exerciseNome": "Prancha",
+        "seriesEsperadas": 3,
+        "repsEsperadas": "30s",
+        "descansoSeg": 45,
+        "observacoes": "Aquecimento / core"
+      },
+      {
+        "exerciseId": "ex_leg_press",
+        "exerciseNome": "Leg press",
+        "seriesEsperadas": 3,
+        "repsEsperadas": "10-12",
+        "descansoSeg": 90,
+        "observacoes": ""
+      },
+      {
+        "exerciseId": "ex_panturrilha_maquina",
+        "exerciseNome": "Panturrilha na máquina",
+        "seriesEsperadas": 3,
+        "repsEsperadas": "15-20",
+        "descansoSeg": 45,
+        "observacoes": ""
+      },
+      {
+        "exerciseId": "ex_remada_baixa_triangulo",
+        "exerciseNome": "Remada baixa com triângulo",
+        "seriesEsperadas": 3,
+        "repsEsperadas": "10-12",
+        "descansoSeg": 90,
+        "observacoes": ""
+      },
+      {
+        "exerciseId": "ex_supino_inclinado_maquina",
+        "exerciseNome": "Supino inclinado na máquina",
+        "seriesEsperadas": 3,
+        "repsEsperadas": "10-12",
+        "descansoSeg": 90,
+        "observacoes": ""
+      },
+      {
+        "exerciseId": "ex_triceps_barra_w_pulley",
+        "exerciseNome": "Tríceps barra W no pulley",
+        "seriesEsperadas": 3,
+        "repsEsperadas": "12-15",
+        "descansoSeg": 60,
+        "observacoes": ""
+      },
+      {
+        "exerciseId": "ex_cardio_hiit_esteira",
+        "exerciseNome": "Cardio HIIT (esteira)",
+        "seriesEsperadas": 1,
+        "repsEsperadas": "30 min",
+        "descansoSeg": 60,
+        "observacoes": "30 min totais — intervalos HIIT"
+      }
+    ]
+  },
+  "embeddedExercises": [
+    {
+      "id": "ex_prancha",
+      "nome": "Prancha",
+      "categoria": "Abdômen/Core",
+      "equipamento": "Livre",
+      "musculosPrimarios": ["abs"],
+      "musculosSecundarios": ["obliques", "front_delts"],
+      "instrucoes": "Corpo alinhado; glúteos contraídos; respiração estável.",
+      "isCustom": true
+    },
+    {
+      "id": "ex_leg_press",
+      "nome": "Leg press",
+      "categoria": "Pernas",
+      "equipamento": "Leg Press",
+      "musculosPrimarios": ["quads", "glutes"],
+      "musculosSecundarios": ["hamstrings"],
+      "instrucoes": "Não trave os joelhos no topo; amplitude controlada.",
+      "isCustom": true
+    },
+    {
+      "id": "ex_panturrilha_maquina",
+      "nome": "Panturrilha na máquina",
+      "categoria": "Pernas",
+      "equipamento": "Máquina",
+      "musculosPrimarios": ["calves"],
+      "musculosSecundarios": [],
+      "instrucoes": "Pausa no topo; alongue na base.",
+      "isCustom": true
+    },
+    {
+      "id": "ex_remada_baixa_triangulo",
+      "nome": "Remada baixa com triângulo",
+      "categoria": "Costas",
+      "equipamento": "Pulley / Triângulo",
+      "musculosPrimarios": ["lats", "upper_back"],
+      "musculosSecundarios": ["biceps"],
+      "instrucoes": "Puxe até o abdômen; cotovelos próximos ao tronco.",
+      "isCustom": true
+    },
+    {
+      "id": "ex_supino_inclinado_maquina",
+      "nome": "Supino inclinado na máquina",
+      "categoria": "Peito",
+      "equipamento": "Máquina",
+      "musculosPrimarios": ["chest", "front_delts"],
+      "musculosSecundarios": ["triceps"],
+      "instrucoes": "Foco na porção superior do peito; controle a volta.",
+      "isCustom": true
+    },
+    {
+      "id": "ex_triceps_barra_w_pulley",
+      "nome": "Tríceps barra W no pulley",
+      "categoria": "Tríceps",
+      "equipamento": "Pulley / Barra W",
+      "musculosPrimarios": ["triceps"],
+      "musculosSecundarios": [],
+      "instrucoes": "Cotovelos fixos ao lado do corpo; extensão completa.",
+      "isCustom": true
+    },
+    {
+      "id": "ex_cardio_hiit_esteira",
+      "nome": "Cardio HIIT (esteira)",
+      "categoria": "Cardio",
+      "equipamento": "Esteira",
+      "musculosPrimarios": ["quads", "calves"],
+      "musculosSecundarios": ["glutes", "hamstrings"],
+      "instrucoes": "Alterne tiros intensos com recuperação ativa. Total 30 min.",
+      "isCustom": true
+    }
+  ]
+}

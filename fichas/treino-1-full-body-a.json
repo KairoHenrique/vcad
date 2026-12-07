@@ -1,0 +1,123 @@
+{
+  "app": "Vcad",
+  "type": "vcad_workout_plan",
+  "version": 1,
+  "exportedAt": "2026-12-07T12:00:00.000Z",
+  "plan": {
+    "nome": "Treino 1 — Full Body A + Cardio",
+    "descricao": "Full Body A com HIIT. Aquecimento 3–5 min. Ritmo: 1 dia sim, 1 dia não (Seg).",
+    "diasSemana": "Seg",
+    "items": [
+      {
+        "exerciseId": "ex_abd_livre",
+        "exerciseNome": "Abdominal Livre",
+        "seriesEsperadas": 3,
+        "repsEsperadas": "12-15",
+        "descansoSeg": 45,
+        "observacoes": "Aquecimento / ativação de core"
+      },
+      {
+        "exerciseId": "ex_agachamento_hack",
+        "exerciseNome": "Agachamento no Hack",
+        "seriesEsperadas": 3,
+        "repsEsperadas": "10-12",
+        "descansoSeg": 90,
+        "observacoes": ""
+      },
+      {
+        "exerciseId": "ex_puxada_frontal_aberta",
+        "exerciseNome": "Puxada frontal aberta",
+        "seriesEsperadas": 3,
+        "repsEsperadas": "10-12",
+        "descansoSeg": 90,
+        "observacoes": ""
+      },
+      {
+        "exerciseId": "ex_supino_reto_maquina",
+        "exerciseNome": "Supino reto na máquina",
+        "seriesEsperadas": 3,
+        "repsEsperadas": "10-12",
+        "descansoSeg": 90,
+        "observacoes": ""
+      },
+      {
+        "exerciseId": "ex_rosca_barra_w",
+        "exerciseNome": "Rosca direta com barra W",
+        "seriesEsperadas": 3,
+        "repsEsperadas": "12-15",
+        "descansoSeg": 60,
+        "observacoes": ""
+      },
+      {
+        "exerciseId": "ex_cardio_hiit_esteira",
+        "exerciseNome": "Cardio HIIT (esteira)",
+        "seriesEsperadas": 1,
+        "repsEsperadas": "30 min",
+        "descansoSeg": 60,
+        "observacoes": "30 min totais — intervalos HIIT"
+      }
+    ]
+  },
+  "embeddedExercises": [
+    {
+      "id": "ex_abd_livre",
+      "nome": "Abdominal Livre",
+      "categoria": "Abdômen/Core",
+      "equipamento": "Livre",
+      "musculosPrimarios": ["abs"],
+      "musculosSecundarios": ["obliques"],
+      "instrucoes": "Controle a descida; não puxe o pescoço.",
+      "isCustom": true
+    },
+    {
+      "id": "ex_agachamento_hack",
+      "nome": "Agachamento no Hack",
+      "categoria": "Pernas",
+      "equipamento": "Hack",
+      "musculosPrimarios": ["quads", "glutes"],
+      "musculosSecundarios": ["hamstrings"],
+      "instrucoes": "Pés firmes, joelhos alinhados, amplitude confortável.",
+      "isCustom": true
+    },
+    {
+      "id": "ex_puxada_frontal_aberta",
+      "nome": "Puxada frontal aberta",
+      "categoria": "Costas",
+      "equipamento": "Pulley",
+      "musculosPrimarios": ["lats"],
+      "musculosSecundarios": ["biceps", "upper_back"],
+      "instrucoes": "Puxe a barra até o peito, ombros para baixo.",
+      "isCustom": true
+    },
+    {
+      "id": "ex_supino_reto_maquina",
+      "nome": "Supino reto na máquina",
+      "categoria": "Peito",
+      "equipamento": "Máquina",
+      "musculosPrimarios": ["chest"],
+      "musculosSecundarios": ["triceps", "front_delts"],
+      "instrucoes": "Escápulas estabilizadas; extensão controlada.",
+      "isCustom": true
+    },
+    {
+      "id": "ex_rosca_barra_w",
+      "nome": "Rosca direta com barra W",
+      "categoria": "Bíceps",
+      "equipamento": "Barra W",
+      "musculosPrimarios": ["biceps"],
+      "musculosSecundarios": ["forearms"],
+      "instrucoes": "Cotovelos fixos; evite balanço do tronco.",
+      "isCustom": true
+    },
+    {
+      "id": "ex_cardio_hiit_esteira",
+      "nome": "Cardio HIIT (esteira)",
+      "categoria": "Cardio",
+      "equipamento": "Esteira",
+      "musculosPrimarios": ["quads", "calves"],
+      "musculosSecundarios": ["glutes", "hamstrings"],
+      "instrucoes": "Alterne tiros intensos com recuperação ativa. Total 30 min.",
+      "isCustom": true
+    }
+  ]
+}

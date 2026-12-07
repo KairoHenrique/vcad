@@ -1,0 +1,10 @@
+{
+  "version": "2.1.6",
+  "versionCode": 10,
+  "minVersionCode": 1,
+  "title": "Vcad 2.1.6",
+  "notes": "Seu Coach personalizado, organização de métricas por arraste, scanner de código de barras, leitura de rótulo/prato por foto, Open Food Facts e aviso de atualização no app.",
+  "publishedAt": "2026-05-07",
+  "apkUrl": "https://github.com/KairoHenrique/vcad/releases/latest/download/Vcad.apk",
+  "force": false
+}
