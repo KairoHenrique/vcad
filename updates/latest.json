@@ -1,10 +1,10 @@
 {
-  "version": "2.1.7",
-  "versionCode": 11,
+  "version": "2.1.8",
+  "versionCode": 12,
   "minVersionCode": 1,
-  "title": "Vcad 2.1.7",
-  "notes": "README completo com exemplos de uso, Seu Coach, dieta com scanner/foto, métricas arrastáveis e checagem de atualização (Atualizar / Depois / Pular).",
-  "publishedAt": "2026-05-07",
-  "apkUrl": "https://github.com/KairoHenrique/vcad/releases/download/v2.1.7/Vcad.apk",
+  "title": "Vcad 2.1.8",
+  "notes": "Organizar métricas com arraste direto, ícone de configuração, foto de progresso opcional na pesagem e pacote OFF BR offline.",
+  "publishedAt": "2026-12-07",
+  "apkUrl": "https://github.com/KairoHenrique/vcad/releases/download/v2.1.8/Vcad.apk",
   "force": false
 }

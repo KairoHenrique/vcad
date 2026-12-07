@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/KairoHenrique/vcad/releases"><img src="https://img.shields.io/badge/versão-2.1.7-e9b949?style=for-the-badge" alt="Versão 2.1.7" /></a>
+  <a href="https://github.com/KairoHenrique/vcad/releases"><img src="https://img.shields.io/badge/versão-2.1.8-e9b949?style=for-the-badge" alt="Versão 2.1.8" /></a>
   <a href="https://github.com/KairoHenrique/vcad"><img src="https://img.shields.io/badge/Android-APK%20nativo-black?style=for-the-badge&logo=android&logoColor=white" alt="Android" /></a>
   <a href="https://github.com/KairoHenrique/vcad/blob/master/updates/latest.json"><img src="https://img.shields.io/badge/atualização-automática-0B3D91?style=for-the-badge" alt="Update" /></a>
 </p>
@@ -27,7 +27,7 @@
 | | |
 |---|---|
 | **Repositório** | [github.com/KairoHenrique/vcad](https://github.com/KairoHenrique/vcad) |
-| **Versão** | `2.1.7` (`versionCode` 11) |
+| **Versão** | `2.1.8` (`versionCode` 12) |
 | **Plataforma** | Android (APK / development build) |
 | **Idioma** | Português (BR) |
 | **Dados** | 100% locais (SQLite + AsyncStorage) |
