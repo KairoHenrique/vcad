@@ -245,12 +245,13 @@ O card do diário mostra **limite**, **restante**, manutenção média e faixa d
 - Busca por nome, categoria, marca ou código  
 - Badges: `TACO`, `OFF`, `SEU`  
 - Resultados online do Open Food Facts aparecem abaixo; ao tocar, grava no SQLite  
+- **Baixar OFF BR** — pacote compacto (`updates/off-br-pack.json.gz`) só com EAN BR (`789`/`790`) + macros; gera com `npm run offpack:build` e importa no SQLite para scanner offline  
 
 ### Scanner e foto
 
 | Botão | Fluxo |
 |-------|--------|
-| **Escanear código** | Câmera + mira + lanterna → OFF → cache ou cadastro com EAN |
+| **Escanear código** | Câmera + mira + lanterna → cache local (TACO/OFF BR) → API OFF se online → cadastro com EAN |
 | **Ler por foto** | Câmera ou galeria → visão → formulário para confirmar |
 
 Códigos suportados no scanner: `ean13`, `ean8`, `upc_a`, `upc_e`.

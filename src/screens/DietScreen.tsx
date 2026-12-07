@@ -32,6 +32,7 @@ import {
   deleteDiaryEntry,
   deleteRecipe,
   updateDiaryEntry,
+  countOffCachedFoods,
   findFoodByBarcode,
   getAllFoods,
   getAllRecipes,
@@ -52,6 +53,10 @@ import {
   analyzeFoodImageWithGemini,
   visionDraftToFoodForm,
 } from '../services/foodVisionService';
+import {
+  downloadAndImportOffBrPack,
+  getOffPackMeta,
+} from '../services/offOfflinePackService';
 import {
   askCameraOrGallery,
   captureImageFromCamera,
@@ -143,6 +148,9 @@ export const DietScreen: React.FC<{ onDataChanged?: () => void }> = ({
   >([]);
   const [offSearching, setOffSearching] = useState(false);
   const [visionBusy, setVisionBusy] = useState(false);
+  const [offPackCount, setOffPackCount] = useState(0);
+  const [offPackBusy, setOffPackBusy] = useState(false);
+  const [offPackProgress, setOffPackProgress] = useState('');
 
   // Lançamento rápido: só kcal (sem detalhar o alimento)
   const [quickKcalModalOpen, setQuickKcalModalOpen] = useState(false);
@@ -197,6 +205,14 @@ export const DietScreen: React.FC<{ onDataChanged?: () => void }> = ({
     setGoalWater(String(prof.metaAguaMl));
     setWaterPresetsInput(prof.atalhosAguaMl.join(', '));
   }, [selectedDateIso]);
+
+  useEffect(() => {
+    void (async () => {
+      const meta = await getOffPackMeta();
+      if (meta?.count) setOffPackCount(meta.count);
+      else setOffPackCount(await countOffCachedFoods());
+    })();
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -698,6 +714,34 @@ export const DietScreen: React.FC<{ onDataChanged?: () => void }> = ({
       () => void runFoodVision('camera'),
       () => void runFoodVision('gallery')
     );
+  };
+
+  const handleDownloadOffPack = async () => {
+    if (offPackBusy) return;
+    setOffPackBusy(true);
+    setOffPackProgress('Iniciando…');
+    try {
+      const meta = await downloadAndImportOffBrPack((p) => {
+        setOffPackProgress(p.message);
+      });
+      setOffPackCount(meta.count);
+      await loadAll();
+      showToast(
+        'Base OFF offline pronta',
+        `${meta.count} produtos para escanear sem internet`,
+        'success'
+      );
+    } catch (e: any) {
+      showToast(
+        'Não deu para baixar a base OFF',
+        e?.message ||
+          'Gere updates/off-br-pack.json.gz e publique no GitHub.',
+        'error'
+      );
+    } finally {
+      setOffPackBusy(false);
+      setOffPackProgress('');
+    }
   };
 
   const handleImportOffDraft = async (
@@ -1344,7 +1388,28 @@ export const DietScreen: React.FC<{ onDataChanged?: () => void }> = ({
                 {visionBusy ? 'Lendo…' : 'Ler por foto'}
               </Text>
             </Pressable>
+            <Pressable
+              style={styles.foodSmartChip}
+              onPress={() => void handleDownloadOffPack()}
+              disabled={offPackBusy}
+            >
+              <Ionicons
+                name={offPackBusy ? 'cloud-download' : 'cloud-download-outline'}
+                size={14}
+                color={COLORS.white}
+              />
+              <Text style={styles.foodSmartChipText}>
+                {offPackBusy
+                  ? 'Baixando OFF…'
+                  : offPackCount > 0
+                    ? `OFF offline (${offPackCount})`
+                    : 'Baixar OFF BR'}
+              </Text>
+            </Pressable>
           </View>
+          {offPackBusy && offPackProgress ? (
+            <Text style={styles.offSectionHint}>{offPackProgress}</Text>
+          ) : null}
 
           <KeyboardAwareScrollView
             style={{ flex: 1 }}

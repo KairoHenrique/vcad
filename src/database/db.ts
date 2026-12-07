@@ -1224,6 +1224,106 @@ export async function upsertCachedFood(
   });
 }
 
+export type OffPackTuple = [
+  string, // barcode
+  string, // nome
+  string, // marca
+  number, // porcaoG
+  number, // kcal100g
+  number, // proteina100g
+  number, // carbo100g
+  number, // gordura100g
+  number, // fibra100g
+];
+
+/**
+ * Importa o pacote OFF Brasil em lote (offline).
+ * Não sobrescreve alimentos personalizados (is_custom=1).
+ */
+export async function bulkImportOffPack(
+  items: OffPackTuple[],
+  onProgress?: (done: number, total: number) => void
+): Promise<{ inserted: number; total: number }> {
+  const db = await getDb();
+  const total = items.length;
+  let inserted = 0;
+  const chunkSize = 250;
+
+  await db.execAsync('BEGIN TRANSACTION');
+  try {
+    for (let i = 0; i < items.length; i += chunkSize) {
+      const chunk = items.slice(i, i + chunkSize);
+      for (const row of chunk) {
+        const barcode = String(row[0] || '').replace(/\D/g, '');
+        if (barcode.length < 8) continue;
+        const nome = String(row[1] || '').trim() || `Produto ${barcode}`;
+        const marca = String(row[2] || '').trim();
+        const porcaoG = Math.max(1, Number(row[3]) || 100);
+        const kcal = Math.max(0, Number(row[4]) || 0);
+        if (kcal <= 0) continue;
+
+        const id = `fd_off_${barcode}`;
+        // Mantém custom do usuário; só grava/atualiza entradas OFF
+        await db.runAsync(
+          `INSERT INTO foods (
+            id, nome, categoria, porcao_padrao_g, unidade_nome, peso_unidade_g,
+            kcal_100g, proteina_100g, carbo_100g, gordura_100g, fibra_100g, is_custom,
+            barcode, marca, fonte, serving_size
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'off', ?)
+          ON CONFLICT(id) DO UPDATE SET
+            nome=excluded.nome,
+            categoria=excluded.categoria,
+            porcao_padrao_g=excluded.porcao_padrao_g,
+            unidade_nome=excluded.unidade_nome,
+            peso_unidade_g=excluded.peso_unidade_g,
+            kcal_100g=excluded.kcal_100g,
+            proteina_100g=excluded.proteina_100g,
+            carbo_100g=excluded.carbo_100g,
+            gordura_100g=excluded.gordura_100g,
+            fibra_100g=excluded.fibra_100g,
+            barcode=excluded.barcode,
+            marca=excluded.marca,
+            fonte='off',
+            serving_size=excluded.serving_size
+          WHERE foods.is_custom = 0`,
+          [
+            id,
+            marca ? `${nome} (${marca})` : nome,
+            'Open Food Facts',
+            porcaoG,
+            'Porção',
+            porcaoG,
+            kcal,
+            Math.max(0, Number(row[5]) || 0),
+            Math.max(0, Number(row[6]) || 0),
+            Math.max(0, Number(row[7]) || 0),
+            Math.max(0, Number(row[8]) || 0),
+            barcode,
+            marca,
+            porcaoG !== 100 ? `${porcaoG}g` : '',
+          ]
+        );
+        inserted++;
+      }
+      onProgress?.(Math.min(i + chunk.length, total), total);
+    }
+    await db.execAsync('COMMIT');
+  } catch (e) {
+    await db.execAsync('ROLLBACK');
+    throw e;
+  }
+
+  return { inserted, total };
+}
+
+export async function countOffCachedFoods(): Promise<number> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ c: number }>(
+    `SELECT COUNT(*) as c FROM foods WHERE fonte = 'off' AND barcode != ''`
+  );
+  return Number(row?.c || 0);
+}
+
 export async function deleteCustomFood(foodId: string): Promise<void> {
   const db = await getDb();
   await db.runAsync('DELETE FROM foods WHERE id = ? AND is_custom = 1', [foodId]);

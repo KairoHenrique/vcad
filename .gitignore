@@ -45,6 +45,10 @@ apk/
 *.apk
 *.aab
 
+# Dump bruto OFF (gigante) — manter só o pack compacto publicado
+updates/.off-products.csv.gz
+updates/off-br-pack.json
+
 # Ambiente / segredos
 .env
 .env.*

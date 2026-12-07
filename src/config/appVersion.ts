@@ -8,3 +8,10 @@ export const APP_VERSION_CODE = 11;
  */
 export const APP_UPDATE_MANIFEST_URL =
   'https://raw.githubusercontent.com/KairoHenrique/vcad/master/updates/latest.json';
+
+/** Pacote OFF Brasil compacto (JSON.gz) para scanner 100% offline. */
+export const OFF_BR_PACK_URL =
+  'https://raw.githubusercontent.com/KairoHenrique/vcad/master/updates/off-br-pack.json.gz';
+
+export const OFF_BR_PACK_JSON_URL =
+  'https://raw.githubusercontent.com/KairoHenrique/vcad/master/updates/off-br-pack.json';
