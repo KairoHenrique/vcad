@@ -261,7 +261,7 @@ const VcadMainShell: React.FC = () => {
               setProfileModalVisible(true);
             }}
           >
-            <Ionicons name="options-outline" size={18} color={COLORS.white} />
+            <Ionicons name="settings-outline" size={18} color={COLORS.white} />
           </Pressable>
         </View>
       </View>

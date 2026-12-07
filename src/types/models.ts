@@ -335,6 +335,8 @@ export interface BioimpedanceRecord {
   idadeMetabolica?: number;
   impedanciaOhm: number | null;
   rawHex: string | null;
+  /** Foto de progresso opcional (URI local persistente). */
+  fotoUri?: string | null;
 }
 
 export interface HealthExerciseSummary {

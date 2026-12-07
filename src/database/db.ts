@@ -273,6 +273,7 @@ async function initializeSchema(db: SQLite.SQLiteDatabase): Promise<void> {
     'proteina_pct REAL',
     'grau_obesidade_pct REAL',
     'idade_metabolica INTEGER',
+    'foto_uri TEXT',
   ];
   for (const colDef of extraBioColumns) {
     try {
@@ -1699,6 +1700,7 @@ export async function getBioimpedanceRecords(limit = 120): Promise<BioimpedanceR
         : undefined,
     impedanciaOhm: r.impedancia_ohm !== null ? Number(r.impedancia_ohm) : null,
     rawHex: r.raw_hex || null,
+    fotoUri: r.foto_uri || null,
   }));
 }
 
@@ -1745,8 +1747,8 @@ export async function addBioimpedanceRecord(
       gordura_kg, smm_pct, smm_kg, massa_muscular_kg, musculo_total_pct,
       massa_magra_kg, agua_pct, agua_kg, gordura_visceral,
       massa_ossea_kg, proteina_pct, grau_obesidade_pct, tmb_kcal,
-      idade_metabolica, impedancia_ohm, raw_hex
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      idade_metabolica, impedancia_ohm, raw_hex, foto_uri
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       merged.dataHoraIso,
@@ -1771,9 +1773,21 @@ export async function addBioimpedanceRecord(
       merged.idadeMetabolica ?? null,
       merged.impedanciaOhm,
       merged.rawHex,
+      merged.fotoUri ?? null,
     ]
   );
   return { ...merged, id };
+}
+
+export async function updateBioimpedancePhoto(
+  recordId: string,
+  fotoUri: string | null
+): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(
+    'UPDATE bioimpedance_records SET foto_uri = ? WHERE id = ?',
+    [fotoUri, recordId]
+  );
 }
 
 export async function deleteBioimpedanceRecord(recordId: string): Promise<void> {

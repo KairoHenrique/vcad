@@ -693,9 +693,12 @@ export const DietScreen: React.FC<{ onDataChanged?: () => void }> = ({
         from === 'camera'
           ? await captureImageFromCamera()
           : await pickImageFromLibrary();
-      if (!img) return;
+      if (!img?.base64) return;
       showToast('Lendo imagem…', 'Gemini Vision', 'info');
-      const draft = await analyzeFoodImageWithGemini(img);
+      const draft = await analyzeFoodImageWithGemini({
+        base64: img.base64,
+        mimeType: img.mimeType,
+      });
       openNewFoodForm(visionDraftToFoodForm(draft));
       showToast(
         'Leitura pronta — confira e salve',

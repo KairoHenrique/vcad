@@ -65,7 +65,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "O Vcad usa a câmera para escanear código de barras e ler tabelas nutricionais.",
+          "cameraPermission": "O Vcad usa a câmera para escanear códigos, ler rótulos e tirar fotos de progresso na pesagem.",
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
@@ -74,8 +74,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "O Vcad acessa suas fotos para ler rótulos e pratos de comida.",
-          "cameraPermission": "O Vcad usa a câmera para fotografar alimentos e tabelas nutricionais."
+          "photosPermission": "O Vcad acessa suas fotos para rótulos, pratos e fotos de progresso.",
+          "cameraPermission": "O Vcad usa a câmera para fotografar alimentos, rótulos e evolução corporal."
         }
       ],
       [

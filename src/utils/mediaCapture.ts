@@ -3,8 +3,13 @@ import { Alert } from 'react-native';
 
 export type CapturedImage = {
   uri: string;
-  base64: string;
+  base64?: string;
   mimeType: string;
+};
+
+type CaptureOptions = {
+  needBase64?: boolean;
+  quality?: number;
 };
 
 async function ensureCameraPermission(): Promise<boolean> {
@@ -14,7 +19,7 @@ async function ensureCameraPermission(): Promise<boolean> {
   if (asked.granted) return true;
   Alert.alert(
     'Câmera necessária',
-    'Libere a câmera nas configurações do Android para fotografar alimentos e rótulos.'
+    'Libere a câmera nas configurações do Android para fotografar alimentos, rótulos e fotos de progresso.'
   );
   return false;
 }
@@ -32,56 +37,69 @@ async function ensureLibraryPermission(): Promise<boolean> {
 }
 
 function assetToCaptured(
-  asset: ImagePicker.ImagePickerAsset | undefined
+  asset: ImagePicker.ImagePickerAsset | undefined,
+  needBase64: boolean
 ): CapturedImage | null {
-  if (!asset?.base64) return null;
+  if (!asset?.uri) return null;
+  if (needBase64 && !asset.base64) return null;
   const mimeType =
     asset.mimeType ||
-    (asset.uri?.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
+    (asset.uri.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
   return {
     uri: asset.uri,
-    base64: asset.base64,
+    base64: asset.base64 ?? undefined,
     mimeType,
   };
 }
 
 /** Foto na hora (APK nativo). */
-export async function captureImageFromCamera(): Promise<CapturedImage | null> {
+export async function captureImageFromCamera(
+  options: CaptureOptions = {}
+): Promise<CapturedImage | null> {
+  const needBase64 = options.needBase64 !== false;
   const ok = await ensureCameraPermission();
   if (!ok) return null;
   const result = await ImagePicker.launchCameraAsync({
     mediaTypes: ['images'],
-    quality: 0.7,
-    base64: true,
+    quality: options.quality ?? 0.7,
+    base64: needBase64,
     exif: false,
   });
   if (result.canceled) return null;
-  return assetToCaptured(result.assets?.[0]);
+  return assetToCaptured(result.assets?.[0], needBase64);
 }
 
 /** Escolher da galeria (APK nativo). */
-export async function pickImageFromLibrary(): Promise<CapturedImage | null> {
+export async function pickImageFromLibrary(
+  options: CaptureOptions = {}
+): Promise<CapturedImage | null> {
+  const needBase64 = options.needBase64 !== false;
   const ok = await ensureLibraryPermission();
   if (!ok) return null;
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
-    quality: 0.7,
-    base64: true,
+    quality: options.quality ?? 0.7,
+    base64: needBase64,
     exif: false,
     selectionLimit: 1,
   });
   if (result.canceled) return null;
-  return assetToCaptured(result.assets?.[0]);
+  return assetToCaptured(result.assets?.[0], needBase64);
 }
 
 /** Menu rápido: câmera ou galeria. */
 export function askCameraOrGallery(
   onCamera: () => void,
-  onGallery: () => void
+  onGallery: () => void,
+  copy?: { title?: string; message?: string }
 ): void {
-  Alert.alert('Ler por foto', 'De onde vem a imagem?', [
-    { text: 'Câmera', onPress: onCamera },
-    { text: 'Galeria', onPress: onGallery },
-    { text: 'Cancelar', style: 'cancel' },
-  ]);
+  Alert.alert(
+    copy?.title || 'Ler por foto',
+    copy?.message || 'De onde vem a imagem?',
+    [
+      { text: 'Câmera', onPress: onCamera },
+      { text: 'Galeria', onPress: onGallery },
+      { text: 'Cancelar', style: 'cancel' },
+    ]
+  );
 }

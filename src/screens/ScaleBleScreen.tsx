@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
+  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -29,6 +31,7 @@ import {
   getBioimpedanceRecords,
   getUserProfile,
   saveRegisteredScale,
+  updateBioimpedancePhoto,
   updateUserProfile,
 } from '../database/db';
 import {
@@ -49,12 +52,17 @@ import {
   shiftIsoDate,
 } from '../utils/format';
 import { buildOkok16MetricsReport } from '../utils/okokBioimpedance';
+import {
+  askProgressPhotoSource,
+  captureProgressPhotoUri,
+  persistProgressPhoto,
+  pickProgressPhotoUri,
+} from '../utils/progressPhoto';
 import { DraggableOrderList } from '../components/DraggableOrderList';
 import {
   applyOkokMetricPrefs,
   DEFAULT_OKOK_METRIC_PREFS,
   loadOkokMetricPrefs,
-  metricLabelFromKey,
   OkokMetricPrefs,
   saveOkokMetricPrefs,
   stripMetricTitleNumber,
@@ -65,9 +73,17 @@ import {
  */
 const OkokMetricRangeCard: React.FC<{
   item: OkokMetricItem;
-  defaultExpanded?: boolean;
-}> = ({ item, defaultExpanded = false }) => {
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  expanded?: boolean;
+  dragging?: boolean;
+  onPress?: () => void;
+  showDragHandle?: boolean;
+}> = ({
+  item,
+  expanded = false,
+  dragging = false,
+  onPress,
+  showDragHandle = false,
+}) => {
 
   const span = Math.max(0.001, item.maxScale - item.minScale);
   const clampedPos = Math.max(
@@ -130,12 +146,14 @@ const OkokMetricRangeCard: React.FC<{
 
   const badgeColors = badgeStyleFor(item.status);
 
-  return (
-    <Pressable
-      style={styles.okokMetricCard}
-      onPress={() => setExpanded((prev) => !prev)}
-    >
+  const body = (
+    <>
       <View style={styles.okokTopRow}>
+        {showDragHandle ? (
+          <View style={styles.metricDragHandle}>
+            <Ionicons name="menu" size={18} color={COLORS.textMuted} />
+          </View>
+        ) : null}
         <View style={{ flex: 1 }}>
           <Text style={styles.okokTitle} numberOfLines={1}>
             {stripMetricTitleNumber(item.titulo)}
@@ -190,15 +208,42 @@ const OkokMetricRangeCard: React.FC<{
         </View>
       </View>
 
-      {expanded ? (
+      {expanded && !dragging ? (
         <View style={styles.idealBox}>
           <Text style={styles.idealRangeText}>{item.faixaIdealTexto}</Text>
           <Text style={styles.explanationText}>{item.explicacao}</Text>
         </View>
       ) : null}
-    </Pressable>
+    </>
+  );
+
+  if (onPress) {
+    return (
+      <Pressable
+        style={[
+          styles.okokMetricCard,
+          dragging && styles.okokMetricCardDragging,
+        ]}
+        onPress={onPress}
+      >
+        {body}
+      </Pressable>
+    );
+  }
+
+  return (
+    <View
+      style={[
+        styles.okokMetricCard,
+        dragging && styles.okokMetricCardDragging,
+      ]}
+    >
+      {body}
+    </View>
   );
 };
+
+const METRIC_CARD_SLOT_H = 118;
 
 export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
   onDataChanged,
@@ -244,11 +289,11 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
   const [metricPrefs, setMetricPrefs] = useState<OkokMetricPrefs>(
     DEFAULT_OKOK_METRIC_PREFS
   );
-  const [organizeMetricsOpen, setOrganizeMetricsOpen] = useState(false);
-  const [draftMetricPrefs, setDraftMetricPrefs] = useState<OkokMetricPrefs>(
-    DEFAULT_OKOK_METRIC_PREFS
+  const [metricsDragging, setMetricsDragging] = useState(false);
+  const [organizeMode, setOrganizeMode] = useState(false);
+  const [expandedMetricKey, setExpandedMetricKey] = useState<string | null>(
+    null
   );
-  const [organizeDragging, setOrganizeDragging] = useState(false);
 
   // Configuração de Offset BLE
   const [offsetModalOpen, setOffsetModalOpen] = useState(false);
@@ -263,6 +308,8 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
   const [manualWeight, setManualWeight] = useState('');
   const [manualBf, setManualBf] = useState('');
   const [manualImpedance, setManualImpedance] = useState('');
+  const [manualPhotoUri, setManualPhotoUri] = useState<string | null>(null);
+  const [photoPreviewUri, setPhotoPreviewUri] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     const [prof, bioList, prefs] = await Promise.all([
@@ -305,6 +352,7 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
       rawHex: string | null;
       origem: 'ble_okok' | 'health_connect' | 'manual';
       gorduraPctOverride?: number | null;
+      fotoUri?: string | null;
     }) => {
       const prof = profile || (await getUserProfile());
       const comp = calculateBodyComposition({
@@ -324,6 +372,7 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
         pesoKg: Number(params.pesoKg.toFixed(2)),
         impedanciaOhm: params.impedanciaOhm,
         rawHex: params.rawHex,
+        fotoUri: params.fotoUri ?? null,
       });
 
       setSelectedRecordId(saved.id);
@@ -332,6 +381,68 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
       return saved;
     },
     [profile, loadData, onDataChanged]
+  );
+
+  const attachProgressPhotoToRecord = useCallback(
+    async (recordId: string, sourceUri: string) => {
+      const localUri = await persistProgressPhoto(sourceUri, recordId);
+      await updateBioimpedancePhoto(recordId, localUri);
+      await loadData();
+      onDataChanged?.();
+      showToast('Foto de progresso salva', undefined, 'success');
+    },
+    [loadData, onDataChanged, showToast]
+  );
+
+  const offerProgressPhotoAfterSave = useCallback(
+    (recordId: string) => {
+      Alert.alert(
+        'Foto de progresso?',
+        'Quer registrar uma foto desta pesagem para acompanhar a evolução?',
+        [
+          { text: 'Agora não', style: 'cancel' },
+          {
+            text: 'Tirar / escolher',
+            onPress: () =>
+              askProgressPhotoSource(
+                () => {
+                  void (async () => {
+                    const uri = await captureProgressPhotoUri();
+                    if (uri) await attachProgressPhotoToRecord(recordId, uri);
+                  })();
+                },
+                () => {
+                  void (async () => {
+                    const uri = await pickProgressPhotoUri();
+                    if (uri) await attachProgressPhotoToRecord(recordId, uri);
+                  })();
+                }
+              ),
+          },
+        ]
+      );
+    },
+    [attachProgressPhotoToRecord]
+  );
+
+  const handleAddPhotoToRecord = useCallback(
+    (recordId: string) => {
+      askProgressPhotoSource(
+        () => {
+          void (async () => {
+            const uri = await captureProgressPhotoUri();
+            if (uri) await attachProgressPhotoToRecord(recordId, uri);
+          })();
+        },
+        () => {
+          void (async () => {
+            const uri = await pickProgressPhotoUri();
+            if (uri) await attachProgressPhotoToRecord(recordId, uri);
+          })();
+        }
+      );
+    },
+    [attachProgressPhotoToRecord]
   );
 
   const handleStartWeighing = async (diagMode = diagnosticOpen) => {
@@ -379,6 +490,7 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
             )} kg`,
             'success'
           );
+          offerProgressPhotoAfterSave(saved.id);
         }
       },
       onRawPacket: (pkt) => {
@@ -554,6 +666,7 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
         `${formatNumBr(saved.pesoKg, 2)} kg • IMC ${formatNumBr(saved.imc, 1)}`,
         'success'
       );
+      offerProgressPhotoAfterSave(saved.id);
     } catch (e: any) {
       showToast(
         'Não foi possível ler do Health Connect',
@@ -574,18 +687,30 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
       ? Math.round(parseDecimalBr(manualImpedance, 0))
       : null;
 
+    let fotoUri: string | null = null;
+    if (manualPhotoUri) {
+      // id ainda não existe — grava temp e atualiza após insert
+      fotoUri = manualPhotoUri;
+    }
+
     const saved = await persistReadingToBioHistory({
       pesoKg: peso,
       impedanciaOhm: imp && imp >= 120 ? imp : null,
       gorduraPctOverride: bf && bf > 2 && bf < 65 ? bf : null,
       rawHex: null,
       origem: 'manual',
+      fotoUri: null,
     });
+
+    if (fotoUri) {
+      await attachProgressPhotoToRecord(saved.id, fotoUri);
+    }
 
     setManualModalOpen(false);
     setManualWeight('');
     setManualBf('');
     setManualImpedance('');
+    setManualPhotoUri(null);
     showToast(
       'Análise de 16 métricas gerada!',
       `${formatNumBr(saved.pesoKg, 2)} kg • BF ${formatNumBr(
@@ -686,34 +811,45 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
     return applyOkokMetricPrefs(okokReport.metrics, metricPrefs);
   }, [okokReport, metricPrefs]);
 
-  const handleOpenOrganizeMetrics = () => {
-    setDraftMetricPrefs({
-      ...metricPrefs,
-      hidden: [],
-    });
-    setOrganizeDragging(false);
-    setOrganizeMetricsOpen(true);
-  };
+  const metricDragItems = useMemo(
+    () =>
+      visibleOkokMetrics.map((m) => ({
+        key: m.key,
+        label: stripMetricTitleNumber(m.titulo),
+      })),
+    [visibleOkokMetrics]
+  );
 
-  const handleSaveOrganizeMetrics = async () => {
-    const saved = await saveOkokMetricPrefs({
-      ...draftMetricPrefs,
-      hidden: [],
-    });
-    setMetricPrefs(saved);
-    setOrganizeDragging(false);
-    setOrganizeMetricsOpen(false);
-    showToast('Ordem das métricas salva', undefined, 'success');
-  };
+  const metricByKey = useMemo(() => {
+    const map = new Map<string, OkokMetricItem>();
+    for (const m of visibleOkokMetrics) map.set(m.key, m);
+    return map;
+  }, [visibleOkokMetrics]);
 
-  const organizeItems = useMemo(() => {
-    return draftMetricPrefs.order.map((key) => ({
-      key,
-      label: okokReport
-        ? metricLabelFromKey(key, okokReport.metrics)
-        : stripMetricTitleNumber(key),
-    }));
-  }, [draftMetricPrefs.order, okokReport]);
+  const handleMetricOrderChange = useCallback(
+    async (nextKeys: string[]) => {
+      const next = { order: nextKeys, hidden: [] as string[] };
+      setMetricPrefs(next);
+      await saveOkokMetricPrefs(next);
+    },
+    []
+  );
+
+  const handleMetricPress = useCallback((key: string) => {
+    if (organizeMode) return;
+    setExpandedMetricKey((prev) => (prev === key ? null : key));
+  }, [organizeMode]);
+
+  const toggleOrganizeMode = useCallback(() => {
+    setOrganizeMode((prev) => {
+      const next = !prev;
+      if (next) {
+        setExpandedMetricKey(null);
+        setMetricsDragging(false);
+      }
+      return next;
+    });
+  }, []);
 
   return (
     <View style={styles.container}>
@@ -723,6 +859,7 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
           { paddingBottom: contentBottomPad },
         ]}
         showsVerticalScrollIndicator={false}
+        scrollEnabled={!metricsDragging}
       >
         {/* ==================== TOPO: COMPARATIVO AUTOMÁTICO ==================== */}
         <View style={styles.topCompareStrip}>
@@ -810,7 +947,7 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
                 style={styles.captureNowBtn}
                 onPress={async () => {
                   handleStopWeighing();
-                  await persistReadingToBioHistory({
+                  const saved = await persistReadingToBioHistory({
                     pesoKg: liveReading.weightKg,
                     impedanciaOhm: liveReading.impedanceOhm,
                     rawHex: liveReading.rawHex,
@@ -821,6 +958,7 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
                     undefined,
                     'success'
                   );
+                  offerProgressPhotoAfterSave(saved.id);
                 }}
               >
                 <Text style={styles.captureNowBtnText}>
@@ -1053,27 +1191,71 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
           </View>
         )}
 
-        {/* ==================== ANÁLISE COMPLETA OKOK (16 MÉTRICAS COM BARRAS P&B) ==================== */}
-        {okokReport && profile && inspectedBio && (
+        {/* ==================== MÉTRICAS OKOK ==================== */}
+        {okokReport && profile && inspectedBio && metricDragItems.length > 0 ? (
           <View style={styles.reportSection}>
-            <View style={styles.reportHeaderBox}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.reportMainTitle}>Métricas</Text>
-              </View>
+            <View style={styles.organizeBar}>
               <Pressable
-                style={styles.organizeMetricsBtn}
-                onPress={handleOpenOrganizeMetrics}
+                style={[
+                  styles.organizeMetricsBtn,
+                  organizeMode && styles.organizeMetricsBtnActive,
+                ]}
+                onPress={toggleOrganizeMode}
               >
-                <Ionicons name="options-outline" size={16} color={COLORS.white} />
-                <Text style={styles.organizeMetricsBtnText}>Organizar</Text>
+                <Ionicons
+                  name={organizeMode ? 'checkmark' : 'swap-vertical'}
+                  size={16}
+                  color={organizeMode ? COLORS.black : COLORS.white}
+                />
+                <Text
+                  style={[
+                    styles.organizeMetricsBtnText,
+                    organizeMode && styles.organizeMetricsBtnTextActive,
+                  ]}
+                >
+                  {organizeMode ? 'Pronto' : 'Organizar'}
+                </Text>
               </Pressable>
+              {organizeMode ? (
+                <Text style={styles.metricReorderHint}>
+                  Arraste os cards para mudar a ordem
+                </Text>
+              ) : null}
             </View>
 
-            {visibleOkokMetrics.map((m) => (
-              <OkokMetricRangeCard key={m.key} item={m} />
-            ))}
+            {organizeMode ? (
+              <DraggableOrderList
+                items={metricDragItems}
+                itemHeight={METRIC_CARD_SLOT_H}
+                reorderEnabled
+                onDraggingChange={setMetricsDragging}
+                onOrderChange={(keys) => {
+                  void handleMetricOrderChange(keys);
+                }}
+                renderItem={({ itemKey, dragging }) => {
+                  const item = metricByKey.get(itemKey);
+                  if (!item) return null;
+                  return (
+                    <OkokMetricRangeCard
+                      item={item}
+                      dragging={dragging}
+                      showDragHandle
+                    />
+                  );
+                }}
+              />
+            ) : (
+              visibleOkokMetrics.map((m) => (
+                <OkokMetricRangeCard
+                  key={m.key}
+                  item={m}
+                  expanded={expandedMetricKey === m.key}
+                  onPress={() => handleMetricPress(m.key)}
+                />
+              ))
+            )}
           </View>
-        )}
+        ) : null}
 
         {/* ==================== HISTÓRICO DE PESAGENS ==================== */}
         <View style={styles.historyHeaderRow}>
@@ -1126,7 +1308,7 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
               onPress={() => setSelectedRecordId(rec.id)}
             >
               <View style={styles.histHeaderRow}>
-                <View>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <Text style={styles.histWeight}>
                       {formatNumBr(rec.pesoKg, 2)} kg
@@ -1143,6 +1325,34 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
                 </View>
 
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  {rec.fotoUri ? (
+                    <Pressable
+                      onPress={(e) => {
+                        e.stopPropagation?.();
+                        setPhotoPreviewUri(rec.fotoUri!);
+                      }}
+                    >
+                      <Image
+                        source={{ uri: rec.fotoUri }}
+                        style={styles.histPhotoThumb}
+                      />
+                    </Pressable>
+                  ) : (
+                    <Pressable
+                      onPress={(e) => {
+                        e.stopPropagation?.();
+                        handleAddPhotoToRecord(rec.id);
+                      }}
+                      hitSlop={8}
+                      accessibilityLabel="Adicionar foto de progresso"
+                    >
+                      <Ionicons
+                        name="camera-outline"
+                        size={18}
+                        color={COLORS.white}
+                      />
+                    </Pressable>
+                  )}
                   <View style={styles.originBadge}>
                     <Text style={styles.originBadgeText}>{originLabel}</Text>
                   </View>
@@ -1212,80 +1422,25 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
         })}
       </ScrollView>
 
-      {/* ==================== MODAL: ORGANIZAR MÉTRICAS ==================== */}
       <Modal
-        visible={organizeMetricsOpen}
+        visible={!!photoPreviewUri}
         transparent
-        animationType="slide"
-        onRequestClose={() => {
-          setOrganizeDragging(false);
-          setOrganizeMetricsOpen(false);
-        }}
+        animationType="fade"
+        onRequestClose={() => setPhotoPreviewUri(null)}
       >
-        <View style={styles.modalOverlay}>
-          <View
-            style={[
-              styles.modalSheet,
-              {
-                maxHeight: '88%',
-                paddingBottom: Math.max(insets.bottom, 16) + 16,
-              },
-            ]}
-          >
-            <View style={styles.modalHeader}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.modalTitle}>Organizar</Text>
-                <Text style={styles.organizeHint}>
-                  Segure uma métrica e arraste para cima ou para baixo, como
-                  ícone de app no celular.
-                </Text>
-              </View>
-              <Pressable
-                onPress={() => {
-                  setOrganizeDragging(false);
-                  setOrganizeMetricsOpen(false);
-                }}
-              >
-                <Ionicons name="close" size={24} color={COLORS.white} />
-              </Pressable>
-            </View>
-
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              scrollEnabled={!organizeDragging}
-              keyboardShouldPersistTaps="handled"
-            >
-              <DraggableOrderList
-                items={organizeItems}
-                onDraggingChange={setOrganizeDragging}
-                onOrderChange={(nextKeys) =>
-                  setDraftMetricPrefs((prev) => ({
-                    ...prev,
-                    order: nextKeys,
-                    hidden: [],
-                  }))
-                }
-              />
-            </ScrollView>
-
-            <View style={styles.organizeFooter}>
-              <Pressable
-                style={styles.scaleRegistryAction}
-                onPress={() =>
-                  setDraftMetricPrefs({ ...DEFAULT_OKOK_METRIC_PREFS })
-                }
-              >
-                <Text style={styles.scaleRegistryActionText}>Padrão</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.weighNowBtn, { flex: 1, marginTop: 0 }]}
-                onPress={handleSaveOrganizeMetrics}
-              >
-                <Text style={styles.weighNowBtnText}>Salvar ordem</Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
+        <Pressable
+          style={styles.photoPreviewOverlay}
+          onPress={() => setPhotoPreviewUri(null)}
+        >
+          {photoPreviewUri ? (
+            <Image
+              source={{ uri: photoPreviewUri }}
+              style={styles.photoPreviewImage}
+              resizeMode="contain"
+            />
+          ) : null}
+          <Text style={styles.photoPreviewHint}>Toque para fechar</Text>
+        </Pressable>
       </Modal>
 
       {/* ==================== MODAL: RENOMEAR BALANÇA ==================== */}
@@ -1385,6 +1540,48 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
               value={manualBf}
               onChangeText={setManualBf}
             />
+
+            <Text style={styles.inputLabel}>Foto de progresso (opcional)</Text>
+            {manualPhotoUri ? (
+              <View style={styles.manualPhotoRow}>
+                <Pressable onPress={() => setPhotoPreviewUri(manualPhotoUri)}>
+                  <Image
+                    source={{ uri: manualPhotoUri }}
+                    style={styles.manualPhotoThumb}
+                  />
+                </Pressable>
+                <Pressable
+                  style={styles.secondaryBtn}
+                  onPress={() => setManualPhotoUri(null)}
+                >
+                  <Ionicons name="trash-outline" size={15} color={COLORS.danger} />
+                  <Text style={styles.secondaryBtnText}>Remover</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable
+                style={styles.secondaryBtn}
+                onPress={() =>
+                  askProgressPhotoSource(
+                    () => {
+                      void (async () => {
+                        const uri = await captureProgressPhotoUri();
+                        if (uri) setManualPhotoUri(uri);
+                      })();
+                    },
+                    () => {
+                      void (async () => {
+                        const uri = await pickProgressPhotoUri();
+                        if (uri) setManualPhotoUri(uri);
+                      })();
+                    }
+                  )
+                }
+              >
+                <Ionicons name="camera-outline" size={15} color={COLORS.white} />
+                <Text style={styles.secondaryBtnText}>Tirar / escolher foto</Text>
+              </Pressable>
+            )}
 
             <Pressable style={styles.weighNowBtn} onPress={handleSaveManualEntry}>
               <Text style={styles.weighNowBtnText}>Salvar pesagem</Text>
@@ -1873,21 +2070,11 @@ const styles = StyleSheet.create({
   reportSection: {
     gap: 10,
   },
-  reportHeaderBox: {
-    backgroundColor: COLORS.bgSecondary,
-    borderRadius: RADIUS.lg,
-    borderWidth: 1,
-    borderColor: COLORS.white,
-    padding: 14,
+  organizeBar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-  },
-  reportMainTitle: {
-    color: COLORS.white,
-    fontSize: 18,
-    fontWeight: '900',
-    marginTop: 0,
+    flexWrap: 'wrap',
   },
   organizeMetricsBtn: {
     flexDirection: 'row',
@@ -1898,24 +2085,30 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: COLORS.borderStrong,
+    backgroundColor: COLORS.bgSecondary,
+  },
+  organizeMetricsBtnActive: {
+    backgroundColor: COLORS.white,
+    borderColor: COLORS.white,
   },
   organizeMetricsBtnText: {
     color: COLORS.white,
     fontSize: 12,
     fontWeight: '700',
   },
-  organizeHint: {
+  organizeMetricsBtnTextActive: {
+    color: COLORS.black,
+  },
+  metricReorderHint: {
     color: COLORS.textMuted,
     fontSize: 12,
-    marginTop: 4,
-    lineHeight: 16,
-    paddingRight: 8,
+    flex: 1,
   },
-  organizeFooter: {
-    flexDirection: 'row',
+  metricDragHandle: {
+    width: 22,
     alignItems: 'center',
-    gap: 10,
-    marginTop: 12,
+    justifyContent: 'center',
+    paddingTop: 2,
   },
   okokMetricCard: {
     backgroundColor: COLORS.card,
@@ -1924,6 +2117,46 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     padding: 12,
     gap: 8,
+    flex: 1,
+  },
+  okokMetricCardDragging: {
+    borderColor: COLORS.white,
+  },
+  histPhotoThumb: {
+    width: 40,
+    height: 40,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+  },
+  manualPhotoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 8,
+  },
+  manualPhotoThumb: {
+    width: 72,
+    height: 72,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+  },
+  photoPreviewOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.92)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  photoPreviewImage: {
+    width: '100%',
+    height: '78%',
+  },
+  photoPreviewHint: {
+    color: COLORS.textMuted,
+    marginTop: 12,
+    fontSize: 13,
   },
   okokTopRow: {
     flexDirection: 'row',
