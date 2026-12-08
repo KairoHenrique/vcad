@@ -1172,9 +1172,11 @@ export const DietScreen: React.FC<{ onDataChanged?: () => void }> = ({
             return (
               <View key={meal} style={styles.card}>
                 <View style={styles.mealHeader}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.cardTitle}>{meal}</Text>
-                    <Text style={styles.cardSubtitle}>
+                  <View style={styles.mealHeaderText}>
+                    <Text style={styles.cardTitle} numberOfLines={1}>
+                      {meal}
+                    </Text>
+                    <Text style={styles.cardSubtitle} numberOfLines={2}>
                       {Math.round(mealKcal)} kcal • P {Math.round(mealP)}g • C{' '}
                       {Math.round(mealC)}g • G {Math.round(mealG)}g
                     </Text>
@@ -1348,9 +1350,11 @@ export const DietScreen: React.FC<{ onDataChanged?: () => void }> = ({
             return (
               <View key={rec.id} style={styles.card}>
                 <View style={styles.mealHeader}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.cardTitle}>{rec.nome}</Text>
-                    <Text style={styles.cardSubtitle}>
+                  <View style={styles.mealHeaderText}>
+                    <Text style={styles.cardTitle} numberOfLines={2}>
+                      {rec.nome}
+                    </Text>
+                    <Text style={styles.cardSubtitle} numberOfLines={2}>
                       Peso total: {formatNumBr(rec.pesoTotalG, 0)}g • Rendimento:{' '}
                       {rec.rendimentoPorcoes} porção(ões) ({formatNumBr(portionG, 0)}g)
                     </Text>
@@ -2951,19 +2955,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   mealHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    flexDirection: 'column',
+    alignItems: 'stretch',
     gap: 10,
-    flexWrap: 'wrap',
+  },
+  mealHeaderText: {
+    width: '100%',
+    flexShrink: 0,
   },
   mealAddRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
-    justifyContent: 'flex-end',
+    justifyContent: 'flex-start',
     gap: 6,
-    maxWidth: '100%',
+    width: '100%',
   },
   addMealItemBtn: {
     flexDirection: 'row',

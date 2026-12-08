@@ -50,6 +50,12 @@ import { useUI } from '../context/UIContext';
 import { useContentBottomPadding } from '../hooks/useContentBottomPadding';
 import { textMatchesQuery } from '../utils/searchText';
 import {
+  formatPlanWeekdays,
+  parsePlanWeekdays,
+  PLAN_WEEKDAY_OPTIONS,
+  togglePlanWeekday,
+} from '../utils/planWeekdays';
+import {
   dateToIsoLocal,
   estimateEpley1Rm,
   formatDateTimeBr,
@@ -106,7 +112,7 @@ export const WorkoutsScreen: React.FC<{
   const [editingPlanId, setEditingPlanId] = useState<string | undefined>(undefined);
   const [planName, setPlanName] = useState('');
   const [planDesc, setPlanDesc] = useState('');
-  const [planDays, setPlanDays] = useState('');
+  const [planDays, setPlanDays] = useState<number[]>([]);
   const [planItemsDraft, setPlanItemsDraft] = useState<
     {
       localKey: string;
@@ -540,7 +546,7 @@ export const WorkoutsScreen: React.FC<{
     setEditingPlanId(undefined);
     setPlanName('');
     setPlanDesc('');
-    setPlanDays('Seg / Qui');
+    setPlanDays([1, 4]); // Seg / Qui
     setPlanItemsDraft([]);
     setPlanModalOpen(true);
   };
@@ -549,7 +555,7 @@ export const WorkoutsScreen: React.FC<{
     setEditingPlanId(plan.id);
     setPlanName(plan.nome);
     setPlanDesc(plan.descricao);
-    setPlanDays(plan.diasSemana);
+    setPlanDays(parsePlanWeekdays(plan.diasSemana));
     setPlanItemsDraft(
       plan.items.map((it) => ({
         localKey: generateId('draft_it'),
@@ -576,7 +582,7 @@ export const WorkoutsScreen: React.FC<{
       id: editingPlanId,
       nome: planName,
       descricao: planDesc,
-      diasSemana: planDays,
+      diasSemana: formatPlanWeekdays(planDays),
       items: planItemsDraft.map((d) => ({
         exerciseId: d.exerciseId,
         seriesEsperadas: Math.max(1, Math.round(parseDecimalBr(d.seriesInput, 3))),
@@ -1895,28 +1901,45 @@ export const WorkoutsScreen: React.FC<{
                 onChangeText={setPlanName}
               />
 
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.inputLabel}>Dias da Semana</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="Ex: Seg / Qui"
-                    placeholderTextColor={COLORS.textMuted}
-                    value={planDays}
-                    onChangeText={setPlanDays}
-                  />
-                </View>
-                <View style={{ flex: 1.4 }}>
-                  <Text style={styles.inputLabel}>Foco / Descrição</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="Ex: Hipertrofia"
-                    placeholderTextColor={COLORS.textMuted}
-                    value={planDesc}
-                    onChangeText={setPlanDesc}
-                  />
-                </View>
+              <Text style={styles.inputLabel}>Dias da Semana</Text>
+              <View style={styles.weekdayRow}>
+                {PLAN_WEEKDAY_OPTIONS.map((opt) => {
+                  const active = planDays.includes(opt.day);
+                  return (
+                    <Pressable
+                      key={opt.day}
+                      style={[
+                        styles.weekdayDot,
+                        active && styles.weekdayDotActive,
+                      ]}
+                      onPress={() =>
+                        setPlanDays((prev) => togglePlanWeekday(prev, opt.day))
+                      }
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      accessibilityLabel={opt.label}
+                    >
+                      <Text
+                        style={[
+                          styles.weekdayDotText,
+                          active && styles.weekdayDotTextActive,
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
               </View>
+
+              <Text style={styles.inputLabel}>Foco / Descrição</Text>
+              <TextInput
+                style={styles.textInput}
+                placeholder="Ex: Hipertrofia"
+                placeholderTextColor={COLORS.textMuted}
+                value={planDesc}
+                onChangeText={setPlanDesc}
+              />
 
               <View style={styles.planSectionHeader}>
                 <Text style={styles.sectionLabel}>
@@ -2862,6 +2885,35 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     marginBottom: 6,
+  },
+  weekdayRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 14,
+  },
+  weekdayDot: {
+    minWidth: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    backgroundColor: COLORS.bgSecondary,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+  },
+  weekdayDotActive: {
+    backgroundColor: COLORS.white,
+    borderColor: COLORS.white,
+  },
+  weekdayDotText: {
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  weekdayDotTextActive: {
+    color: COLORS.black,
   },
   textInput: {
     backgroundColor: COLORS.bgSecondary,

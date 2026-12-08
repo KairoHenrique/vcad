@@ -1,10 +1,10 @@
 {
-  "version": "2.2.1",
-  "versionCode": 15,
+  "version": "2.2.2",
+  "versionCode": 16,
   "minVersionCode": 1,
-  "title": "Vcad 2.2.1",
-  "notes": "Foto no coach e na dieta; porções no consumo; Organizar+Padrão; balança estável; ícone fitness.",
+  "title": "Vcad 2.2.2",
+  "notes": "Corrige layout do diário; dias da ficha em bolinhas.",
   "publishedAt": "2026-12-08",
-  "apkUrl": "https://github.com/KairoHenrique/vcad/releases/download/v2.2.1/Vcad.apk",
+  "apkUrl": "https://github.com/KairoHenrique/vcad/releases/download/v2.2.2/Vcad.apk",
   "force": false
 }
