@@ -1,6 +1,6 @@
 /** Versão instalada neste build — manter alinhada com app.json / package.json. */
-export const APP_VERSION = '2.1.9';
-export const APP_VERSION_CODE = 13;
+export const APP_VERSION = '2.2.0';
+export const APP_VERSION_CODE = 14;
 
 /**
  * Manifesto público de atualização (repo GitHub).

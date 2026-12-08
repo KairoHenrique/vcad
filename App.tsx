@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   Image,
   Keyboard,
   Linking,
@@ -42,6 +43,10 @@ import { ScaleBleScreen } from './src/screens/ScaleBleScreen';
 import { CoachAiScreen } from './src/screens/CoachAiScreen';
 import { AnalyticsScreen } from './src/screens/AnalyticsScreen';
 import { OnboardingScreen } from './src/screens/OnboardingScreen';
+import {
+  loadLastSessionTab,
+  touchLastSessionTab,
+} from './src/services/sessionRestoreService';
 
 const NAV_ITEMS: {
   key: MainTabKey;
@@ -158,6 +163,34 @@ const VcadMainShell: React.FC = () => {
       clearTimeout(timer);
     };
   }, [gate]);
+
+  useEffect(() => {
+    if (gate !== 'ready') return;
+    let active = true;
+    void (async () => {
+      const restored = await loadLastSessionTab();
+      if (!active || !restored) return;
+      setActiveTab(restored);
+    })();
+    return () => {
+      active = false;
+    };
+  }, [gate]);
+
+  useEffect(() => {
+    if (gate !== 'ready') return;
+    void touchLastSessionTab(activeTab);
+  }, [activeTab, gate]);
+
+  useEffect(() => {
+    if (gate !== 'ready') return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background' || state === 'inactive') {
+        void touchLastSessionTab(activeTab);
+      }
+    });
+    return () => sub.remove();
+  }, [activeTab, gate]);
 
   const bumpRefresh = useCallback(() => {
     setRefreshToken((n) => n + 1);

@@ -1,5 +1,14 @@
-import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
+  AppState,
+  AppStateStatus,
   Modal,
   Pressable,
   StyleSheet,
@@ -8,6 +17,10 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, RADIUS, SPACING } from '../theme/colors';
+import {
+  clearRestTimerNotifications,
+  showRestTimerInNotification,
+} from '../services/restTimerNotificationService';
 
 export type ToastKind = 'success' | 'info' | 'error';
 
@@ -67,6 +80,19 @@ export const UIProvider: React.FC<{
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const endTimestampRef = useRef<number>(0);
   const restTimerSecondsRef = useRef(0);
+  const restTimerRunningRef = useRef(false);
+  const restTimerPausedRef = useRef(false);
+  const restTimerLabelRef = useRef('Descanso');
+
+  useEffect(() => {
+    restTimerRunningRef.current = restTimerRunning;
+  }, [restTimerRunning]);
+  useEffect(() => {
+    restTimerPausedRef.current = restTimerPaused;
+  }, [restTimerPaused]);
+  useEffect(() => {
+    restTimerLabelRef.current = restTimerLabel;
+  }, [restTimerLabel]);
 
   const showToast = useCallback(
     (title: string, subtitle?: string, kind: ToastKind = 'info') => {
@@ -103,6 +129,7 @@ export const UIProvider: React.FC<{
     setRestTimerPaused(false);
     setRestTimerLabel('Descanso');
     publishSeconds(0);
+    void clearRestTimerNotifications();
   }, [clearTimerLoop, publishSeconds]);
 
   const runTimerLoop = useCallback(() => {
@@ -114,12 +141,64 @@ export const UIProvider: React.FC<{
         publishSeconds(0);
         setRestTimerRunning(false);
         setRestTimerPaused(false);
+        void clearRestTimerNotifications();
         onTimerZero?.();
         return;
       }
       publishSeconds(remainingSec);
     }, 250);
   }, [clearTimerLoop, onTimerZero, publishSeconds]);
+
+  const syncRestTimerNotification = useCallback(async () => {
+    if (!restTimerRunningRef.current) {
+      await clearRestTimerNotifications();
+      return;
+    }
+    await showRestTimerInNotification({
+      label: restTimerLabelRef.current,
+      secondsLeft: restTimerSecondsRef.current,
+      endsAtMs: restTimerPausedRef.current ? null : endTimestampRef.current,
+      paused: restTimerPausedRef.current,
+    });
+  }, []);
+
+  useEffect(() => {
+    const onAppState = (next: AppStateStatus) => {
+      if (next === 'background' || next === 'inactive') {
+        if (restTimerRunningRef.current) {
+          void syncRestTimerNotification();
+        }
+        return;
+      }
+      if (next === 'active') {
+        // Ao voltar: alinha o contador pelo timestamp e some a sticky
+        if (restTimerRunningRef.current && !restTimerPausedRef.current) {
+          const remainingSec = Math.ceil(
+            (endTimestampRef.current - Date.now()) / 1000
+          );
+          if (remainingSec <= 0) {
+            clearTimerLoop();
+            publishSeconds(0);
+            setRestTimerRunning(false);
+            setRestTimerPaused(false);
+            onTimerZero?.();
+          } else {
+            publishSeconds(remainingSec);
+            runTimerLoop();
+          }
+        }
+        void clearRestTimerNotifications();
+      }
+    };
+    const sub = AppState.addEventListener('change', onAppState);
+    return () => sub.remove();
+  }, [
+    clearTimerLoop,
+    onTimerZero,
+    publishSeconds,
+    runTimerLoop,
+    syncRestTimerNotification,
+  ]);
 
   const startRestTimer = useCallback(
     (seconds: number, label?: string) => {

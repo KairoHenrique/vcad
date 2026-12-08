@@ -2,7 +2,7 @@
   "expo": {
     "name": "Vcad",
     "slug": "vcad",
-    "version": "2.1.9",
+    "version": "2.2.0",
     "androidStatusBar": {
       "backgroundColor": "#000000",
       "barStyle": "light-content"
@@ -23,7 +23,7 @@
     },
     "android": {
       "package": "com.vcad.fitness",
-      "versionCode": 13,
+      "versionCode": 14,
       "softwareKeyboardLayoutMode": "resize",
       "backgroundColor": "#000000",
       "adaptiveIcon": {
@@ -34,6 +34,7 @@
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.VIBRATE",
+        "android.permission.POST_NOTIFICATIONS",
         "android.permission.CAMERA",
         "android.permission.READ_MEDIA_IMAGES",
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -97,7 +98,16 @@
         }
       ],
       "./plugins/withVcadAndroidNative",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#000000",
+          "defaultChannel": "vcad-rest-timer",
+          "sounds": []
+        }
+      ]
     ]
   }
 }
