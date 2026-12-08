@@ -1,10 +1,10 @@
 {
-  "version": "2.2.0",
-  "versionCode": 14,
+  "version": "2.2.1",
+  "versionCode": 15,
   "minVersionCode": 1,
-  "title": "Vcad 2.2.0",
-  "notes": "Volta na última aba por ~12 min; cronômetro de descanso na notificação ao sair do app.",
-  "publishedAt": "2026-12-07",
-  "apkUrl": "https://github.com/KairoHenrique/vcad/releases/download/v2.2.0/Vcad.apk",
+  "title": "Vcad 2.2.1",
+  "notes": "Foto no coach e na dieta; porções no consumo; Organizar+Padrão; balança estável; ícone fitness.",
+  "publishedAt": "2026-12-08",
+  "apkUrl": "https://github.com/KairoHenrique/vcad/releases/download/v2.2.1/Vcad.apk",
   "force": false
 }

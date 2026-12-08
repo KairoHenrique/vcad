@@ -438,7 +438,7 @@ export const DashboardScreen: React.FC<{
             </View>
 
             <View style={styles.hcTile}>
-              <Ionicons name="moon-outline" size={16} color={COLORS.white} />
+              <Ionicons name="fitness-outline" size={16} color={COLORS.white} />
               <Text style={styles.hcTileVal}>
                 {formatMinutesToHoursBr(todayHealth?.sonoMinutos || 0)}
               </Text>
@@ -558,7 +558,7 @@ export const DashboardScreen: React.FC<{
             style={styles.quickNavCardOutline}
             onPress={() => onNavigateTab('coach')}
           >
-            <Ionicons name="moon-outline" size={18} color={COLORS.white} />
+            <Ionicons name="fitness-outline" size={18} color={COLORS.white} />
             <Text style={styles.quickNavTextLight}>Coach</Text>
           </Pressable>
         </View>

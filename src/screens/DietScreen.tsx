@@ -1214,6 +1214,22 @@ export const DietScreen: React.FC<{ onDataChanged?: () => void }> = ({
                       <Text style={styles.addMealItemBtnGhostText}>Só kcal</Text>
                     </Pressable>
                     <Pressable
+                      style={styles.addMealItemBtnGhost}
+                      onPress={() => {
+                        setTargetMeal(meal);
+                        handleReadFoodByPhoto();
+                      }}
+                      disabled={visionBusy}
+                      accessibilityLabel="Ler alimento por foto"
+                    >
+                      <Ionicons
+                        name={visionBusy ? 'hourglass-outline' : 'camera-outline'}
+                        size={14}
+                        color={COLORS.white}
+                      />
+                      <Text style={styles.addMealItemBtnGhostText}>Foto</Text>
+                    </Pressable>
+                    <Pressable
                       style={styles.addMealItemBtn}
                       onPress={() => openLaunchForMeal(meal, 'foods')}
                     >
@@ -1866,7 +1882,11 @@ export const DietScreen: React.FC<{ onDataChanged?: () => void }> = ({
                 </View>
 
                 <Text style={styles.inputLabel}>
-                  {logMode === 'grams' ? 'Quantidade em gramas (g)' : 'Quantidade'}
+                  {logMode === 'grams'
+                    ? 'Quantidade em gramas (g)'
+                    : logMode === 'unit'
+                      ? `Número de ${consumeBase?.unitName || 'unidades'}`
+                      : 'Número de porções'}
                 </Text>
                 {logMode === 'grams' ? (
                   <TextInput
@@ -1877,43 +1897,86 @@ export const DietScreen: React.FC<{ onDataChanged?: () => void }> = ({
                     autoFocus
                   />
                 ) : (
-                  <View style={styles.qtyRow}>
-                    <Pressable
-                      style={styles.qtyStepBtn}
-                      onPress={() =>
-                        setLogAmountInput(stepConsumeQty(logAmountInput, -1))
-                      }
-                      accessibilityLabel="Diminuir quantidade"
-                    >
-                      <Ionicons name="remove" size={22} color={COLORS.white} />
-                    </Pressable>
-                    <TextInput
-                      style={[styles.bigQtyInput, styles.qtyRowInput]}
-                      keyboardType="decimal-pad"
-                      value={logAmountInput}
-                      onChangeText={setLogAmountInput}
-                      autoFocus
-                    />
-                    <Pressable
-                      style={styles.qtyStepBtn}
-                      onPress={() =>
-                        setLogAmountInput(stepConsumeQty(logAmountInput, 1))
-                      }
-                      accessibilityLabel="Aumentar quantidade"
-                    >
-                      <Ionicons name="add" size={22} color={COLORS.white} />
-                    </Pressable>
-                  </View>
+                  <>
+                    <View style={styles.qtyRow}>
+                      <Pressable
+                        style={styles.qtyStepBtn}
+                        onPress={() =>
+                          setLogAmountInput(stepConsumeQty(logAmountInput, -0.5))
+                        }
+                        accessibilityLabel="Diminuir quantidade"
+                      >
+                        <Ionicons name="remove" size={22} color={COLORS.white} />
+                      </Pressable>
+                      <TextInput
+                        style={[styles.bigQtyInput, styles.qtyRowInput]}
+                        keyboardType="decimal-pad"
+                        value={logAmountInput}
+                        onChangeText={setLogAmountInput}
+                        autoFocus
+                      />
+                      <Pressable
+                        style={styles.qtyStepBtn}
+                        onPress={() =>
+                          setLogAmountInput(stepConsumeQty(logAmountInput, 0.5))
+                        }
+                        accessibilityLabel="Aumentar quantidade"
+                      >
+                        <Ionicons name="add" size={22} color={COLORS.white} />
+                      </Pressable>
+                    </View>
+                    <View style={styles.portionQuickRow}>
+                      {['0.5', '1', '1.5', '2', '3'].map((chip) => {
+                        const active =
+                          parseDecimalBr(logAmountInput, 0) ===
+                          parseDecimalBr(chip, 0);
+                        return (
+                          <Pressable
+                            key={chip}
+                            style={[
+                              styles.portionQuickChip,
+                              active && styles.portionQuickChipActive,
+                            ]}
+                            onPress={() => setLogAmountInput(chip)}
+                          >
+                            <Text
+                              style={[
+                                styles.portionQuickChipText,
+                                active && styles.portionQuickChipTextActive,
+                              ]}
+                            >
+                              {chip.replace('.', ',')}
+                              {logMode === 'portion' ? '×' : ''}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </>
                 )}
                 {logMode !== 'grams' && consumeBase ? (
-                  <Text style={styles.portionHint}>
-                    {logMode === 'unit'
-                      ? `1 ${consumeBase.unitName} = ${formatNumBr(consumeBase.unitG, 0)}g. A quantidade multiplica essa medida.`
-                      : `${consumePortionHint}. A quantidade multiplica a porção.`}
-                    {previewLoggedMacros
-                      ? ` Total: ${formatNumBr(previewLoggedMacros.grams, 0)}g.`
-                      : ''}
-                  </Text>
+                  <View style={styles.portionMathBox}>
+                    <Text style={styles.portionHint}>
+                      {logMode === 'unit'
+                        ? `1 ${consumeBase.unitName} = ${formatNumBr(consumeBase.unitG, 0)}g`
+                        : consumePortionHint}
+                    </Text>
+                    <Text style={styles.portionMathTotal}>
+                      {formatNumBr(parseDecimalBr(logAmountInput, 0), 1)} ×{' '}
+                      {formatNumBr(
+                        logMode === 'unit' && consumeBase.distinctUnit
+                          ? consumeBase.unitG
+                          : consumeBase.portionG,
+                        0
+                      )}
+                      g ={' '}
+                      <Text style={styles.portionMathTotalStrong}>
+                        {previewLoggedMacros
+                          ? `${formatNumBr(previewLoggedMacros.grams, 0)}g`
+                          : '—'}
+                      </Text>
+                    </Text>
+                  </View>
                 ) : null}
 
                 {previewLoggedMacros && (
@@ -3383,6 +3446,49 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     fontSize: 12,
     lineHeight: 17,
+  },
+  portionQuickRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 8,
+  },
+  portionQuickChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    backgroundColor: COLORS.bgSecondary,
+  },
+  portionQuickChipActive: {
+    backgroundColor: COLORS.white,
+    borderColor: COLORS.white,
+  },
+  portionQuickChipText: {
+    color: COLORS.white,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  portionQuickChipTextActive: {
+    color: COLORS.black,
+  },
+  portionMathBox: {
+    marginTop: 8,
+    gap: 4,
+    padding: 10,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.bgSecondary,
+  },
+  portionMathTotal: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+  },
+  portionMathTotalStrong: {
+    color: COLORS.white,
+    fontWeight: '800',
   },
   previewCalcBox: {
     backgroundColor: COLORS.bgSecondary,

@@ -81,8 +81,8 @@ const NAV_ITEMS: {
   {
     key: 'coach',
     label: 'Coach',
-    icon: 'moon-outline',
-    iconActive: 'moon',
+    icon: 'fitness-outline',
+    iconActive: 'fitness',
   },
   {
     key: 'analytics',

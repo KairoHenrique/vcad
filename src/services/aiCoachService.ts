@@ -667,11 +667,15 @@ function buildGeminiModelQueue(
   return queue;
 }
 
+type GeminiPart =
+  | { text: string }
+  | { inlineData: { mimeType: string; data: string } };
+
 async function callGeminiGenerateContent(params: {
   apiKey: string;
   modelName: string;
   systemInstruction: string;
-  contents: { role: string; parts: { text: string }[] }[];
+  contents: { role: string; parts: GeminiPart[] }[];
 }): Promise<string> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     params.modelName
@@ -743,7 +747,7 @@ async function sendGeminiWithModelFallback(params: {
   settings: AiCoachSettings;
   apiKey: string;
   systemInstruction: string;
-  contents: { role: string; parts: { text: string }[] }[];
+  contents: { role: string; parts: GeminiPart[] }[];
 }): Promise<{
   cleanText: string;
   plans: AiSuggestedWorkoutPlan[];
@@ -791,11 +795,18 @@ async function sendGeminiWithModelFallback(params: {
   );
 }
 
+export type CoachImageAttachment = {
+  base64: string;
+  mimeType: string;
+};
+
 export async function sendCoachChatCompletion(params: {
   settings: AiCoachSettings;
   apiKey: string;
   history: AiChatMessage[];
   userPrompt: string;
+  /** Foto opcional (treino, prato, rótulo, progresso). */
+  image?: CoachImageAttachment | null;
 }): Promise<{
   cleanText: string;
   plans: AiSuggestedWorkoutPlan[];
@@ -815,18 +826,38 @@ export async function sendCoachChatCompletion(params: {
       snapshot
     )}`;
   }
+  if (params.image?.base64) {
+    systemInstruction +=
+      '\n\nO usuário enviou uma FOTO. Analise só o que for útil para treino/dieta/composição corporal (prato, rótulo, execução, progresso). Não invente números fora da imagem.';
+  }
 
   const recentHistory = params.history.slice(-12);
+  const promptText =
+    params.userPrompt.trim() ||
+    (params.image
+      ? 'Analise esta foto no contexto do meu treino/dieta e me oriente de forma prática.'
+      : '');
 
   if (params.settings.provider === 'gemini') {
+    const userParts: GeminiPart[] = [];
+    if (promptText) userParts.push({ text: promptText });
+    if (params.image?.base64) {
+      userParts.push({
+        inlineData: {
+          mimeType: params.image.mimeType || 'image/jpeg',
+          data: params.image.base64.replace(/^data:[^;]+;base64,/, ''),
+        },
+      });
+    }
+
     const contents = [
       ...recentHistory.map((m) => ({
         role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.content }],
+        parts: [{ text: m.content }] as GeminiPart[],
       })),
       {
         role: 'user',
-        parts: [{ text: params.userPrompt }],
+        parts: userParts,
       },
     ];
 
@@ -843,13 +874,26 @@ export async function sendCoachChatCompletion(params: {
     ).replace(/\/+$/, '');
     const modelName = params.settings.model.trim() || 'gpt-4o-mini';
 
+    const userContent: string | Array<Record<string, unknown>> = params.image
+      ?.base64
+      ? [
+          { type: 'text', text: promptText || 'Analise esta foto.' },
+          {
+            type: 'image_url',
+            image_url: {
+              url: `data:${params.image.mimeType || 'image/jpeg'};base64,${params.image.base64.replace(/^data:[^;]+;base64,/, '')}`,
+            },
+          },
+        ]
+      : promptText;
+
     const messages = [
       { role: 'system', content: systemInstruction },
       ...recentHistory.map((m) => ({
         role: m.role,
         content: m.content,
       })),
-      { role: 'user', content: params.userPrompt },
+      { role: 'user', content: userContent },
     ];
 
     const response = await fetch(`${baseUrl}/chat/completions`, {

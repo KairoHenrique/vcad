@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   Image,
   Modal,
   Pressable,
@@ -397,35 +396,16 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
     [loadData, onDataChanged, showToast]
   );
 
+  /** Não bloqueia a balança com Alert — foto fica opcional no histórico. */
   const offerProgressPhotoAfterSave = useCallback(
-    (recordId: string) => {
-      Alert.alert(
-        'Foto de progresso?',
-        'Quer registrar uma foto desta pesagem para acompanhar a evolução?',
-        [
-          { text: 'Agora não', style: 'cancel' },
-          {
-            text: 'Tirar / escolher',
-            onPress: () =>
-              askProgressPhotoSource(
-                () => {
-                  void (async () => {
-                    const uri = await captureProgressPhotoUri();
-                    if (uri) await attachProgressPhotoToRecord(recordId, uri);
-                  })();
-                },
-                () => {
-                  void (async () => {
-                    const uri = await pickProgressPhotoUri();
-                    if (uri) await attachProgressPhotoToRecord(recordId, uri);
-                  })();
-                }
-              ),
-          },
-        ]
+    (_recordId: string) => {
+      showToast(
+        'Pesagem ok',
+        'Quer foto de progresso? Toque na câmera no histórico.',
+        'info'
       );
     },
-    [attachProgressPhotoToRecord]
+    [showToast]
   );
 
   const handleAddPhotoToRecord = useCallback(
@@ -465,45 +445,66 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
     setLiveReading(null);
     setIsRegistering(false);
     setIsScanning(true);
+    setMetricsDragging(false);
+    setOrganizeMode(false);
 
-    await okokBleScanner.startPassiveScan({
-      diagnosticMode: diagMode,
-      offsetConfig: prof.bleOffsetConfig,
-      preferredDeviceId: diagMode ? null : savedScale?.deviceId,
-      preferredDeviceName: diagMode ? null : savedScale?.deviceName,
-      onLiveWeight: async (reading) => {
-        setLiveReading(reading);
-        if (reading.stabilized && !autoSavedRef.current) {
-          autoSavedRef.current = true;
-          okokBleScanner.stopScan();
+    try {
+      await okokBleScanner.startPassiveScan({
+        diagnosticMode: diagMode,
+        offsetConfig: prof.bleOffsetConfig,
+        preferredDeviceId: diagMode ? null : savedScale?.deviceId,
+        preferredDeviceName: diagMode ? null : savedScale?.deviceName,
+        onLiveWeight: async (reading) => {
+          setLiveReading(reading);
+          if (reading.stabilized && !autoSavedRef.current) {
+            autoSavedRef.current = true;
+            okokBleScanner.stopScan();
+            setIsScanning(false);
+
+            try {
+              const saved = await persistReadingToBioHistory({
+                pesoKg: reading.weightKg,
+                impedanciaOhm: reading.impedanceOhm,
+                rawHex: reading.rawHex,
+                origem: 'ble_okok',
+              });
+
+              showToast(
+                `Pesagem salva: ${formatNumBr(saved.pesoKg, 2)} kg`,
+                `Gordura ${formatNumBr(saved.gorduraPct, 1)}% · Músculo ${formatNumBr(
+                  saved.massaMuscularEsqueleticaKg || 0,
+                  1
+                )} kg`,
+                'success'
+              );
+              // Delay curto para não travar o fluxo BLE com UI
+              setTimeout(() => offerProgressPhotoAfterSave(saved.id), 400);
+            } catch (e: any) {
+              setIsScanning(false);
+              showToast(
+                'Falha ao salvar pesagem',
+                e?.message || 'Tente de novo.',
+                'error'
+              );
+            }
+          }
+        },
+        onRawPacket: (pkt) => {
+          setRawPackets((prev) => [pkt, ...prev].slice(0, 35));
+        },
+        onError: (errMsg) => {
           setIsScanning(false);
-
-          const saved = await persistReadingToBioHistory({
-            pesoKg: reading.weightKg,
-            impedanciaOhm: reading.impedanceOhm,
-            rawHex: reading.rawHex,
-            origem: 'ble_okok',
-          });
-
-          showToast(
-            `Pesagem salva: ${formatNumBr(saved.pesoKg, 2)} kg`,
-            `Gordura ${formatNumBr(saved.gorduraPct, 1)}% · Músculo ${formatNumBr(
-              saved.massaMuscularEsqueleticaKg || 0,
-              1
-            )} kg`,
-            'success'
-          );
-          offerProgressPhotoAfterSave(saved.id);
-        }
-      },
-      onRawPacket: (pkt) => {
-        setRawPackets((prev) => [pkt, ...prev].slice(0, 35));
-      },
-      onError: (errMsg) => {
-        setIsScanning(false);
-        showToast('Bluetooth', errMsg, 'error');
-      },
-    });
+          showToast('Bluetooth', errMsg, 'error');
+        },
+      });
+    } catch (e: any) {
+      setIsScanning(false);
+      showToast(
+        'Bluetooth',
+        e?.message || 'Não foi possível iniciar a leitura.',
+        'error'
+      );
+    }
   };
 
   const handleSelectScale = useCallback(
@@ -868,10 +869,19 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
   }, [organizeMode, draftMetricOrder, metricPrefs.order, showToast]);
 
   const applyDefaultMetricOrder = useCallback(() => {
-    setDraftMetricOrder([...DEFAULT_OKOK_METRIC_ORDER]);
-    setMetricOrderVersion((version) => version + 1);
-    showToast('Ordem padrão', 'Toque em Pronto para salvar', 'info');
-  }, [showToast]);
+    const nextOrder = [...DEFAULT_OKOK_METRIC_ORDER];
+    if (organizeMode) {
+      setDraftMetricOrder(nextOrder);
+      setMetricOrderVersion((version) => version + 1);
+      showToast('Ordem padrão', 'Toque em Pronto para salvar', 'info');
+      return;
+    }
+    const next = { order: nextOrder, hidden: [] as string[] };
+    setMetricPrefs(next);
+    setDraftMetricOrder(nextOrder);
+    void saveOkokMetricPrefs(next);
+    showToast('Ordem padrão aplicada', undefined, 'success');
+  }, [organizeMode, showToast]);
 
   return (
     <View style={styles.container}>
@@ -1238,15 +1248,13 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
                   {organizeMode ? 'Pronto' : 'Organizar'}
                 </Text>
               </Pressable>
-              {organizeMode ? (
-                <Pressable
-                  style={styles.organizeMetricsBtn}
-                  onPress={applyDefaultMetricOrder}
-                >
-                  <Ionicons name="refresh" size={16} color={COLORS.white} />
-                  <Text style={styles.organizeMetricsBtnText}>Padrão</Text>
-                </Pressable>
-              ) : null}
+              <Pressable
+                style={styles.organizeMetricsBtn}
+                onPress={applyDefaultMetricOrder}
+              >
+                <Ionicons name="refresh" size={16} color={COLORS.white} />
+                <Text style={styles.organizeMetricsBtnText}>Padrão</Text>
+              </Pressable>
               {organizeMode ? (
                 <Text style={styles.metricReorderHint}>
                   Arraste os cards para mudar a ordem

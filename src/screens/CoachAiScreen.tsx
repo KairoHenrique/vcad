@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Image,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -59,10 +59,16 @@ import {
   OPENAI_MODEL_PRESETS,
   sanitizeApiKey,
   saveAiCoachSettings,
+  CoachImageAttachment,
   sendCoachChatCompletion,
   setStoredApiKey,
   validateGeminiApiKey,
 } from '../services/aiCoachService';
+import {
+  askCameraOrGallery,
+  captureImageFromCamera,
+  pickImageFromLibrary,
+} from '../utils/mediaCapture';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUI } from '../context/UIContext';
 import {
@@ -121,6 +127,9 @@ export const CoachAiScreen: React.FC<{
   const [messages, setMessages] = useState<AiChatMessage[]>([]);
 
   const [promptInput, setPromptInput] = useState('');
+  const [pendingImage, setPendingImage] = useState<
+    (CoachImageAttachment & { previewUri: string }) | null
+  >(null);
   const [sending, setSending] = useState(false);
 
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
@@ -254,9 +263,42 @@ export const CoachAiScreen: React.FC<{
     setHistoryModalOpen(false);
   };
 
+  const attachCoachPhoto = () => {
+    askCameraOrGallery(
+      () => {
+        void (async () => {
+          const img = await captureImageFromCamera({ needBase64: true, quality: 0.65 });
+          if (!img?.base64) return;
+          setPendingImage({
+            base64: img.base64,
+            mimeType: img.mimeType,
+            previewUri: img.uri,
+          });
+        })();
+      },
+      () => {
+        void (async () => {
+          const img = await pickImageFromLibrary({ needBase64: true, quality: 0.65 });
+          if (!img?.base64) return;
+          setPendingImage({
+            base64: img.base64,
+            mimeType: img.mimeType,
+            previewUri: img.uri,
+          });
+        })();
+      },
+      {
+        title: 'Foto para o coach',
+        message:
+          'Prato, rótulo, execução ou progresso — o coach analisa no contexto do treino/dieta.',
+      }
+    );
+  };
+
   const handleSendMessage = async (overrideText?: string) => {
     const textToSend = (overrideText ?? promptInput).trim();
-    if (!textToSend || sending) return;
+    const imageToSend = pendingImage;
+    if ((!textToSend && !imageToSend) || sending) return;
 
     const apiKey = await getStoredApiKey(settings.provider);
     if (!apiKey.trim()) {
@@ -269,13 +311,18 @@ export const CoachAiScreen: React.FC<{
       return;
     }
 
+    const displayText =
+      textToSend ||
+      (imageToSend ? '📷 Foto enviada para análise' : '');
+
     let conv = activeConv;
     if (!conv) {
-      conv = await createAiConversation(textToSend.slice(0, 40));
+      conv = await createAiConversation(displayText.slice(0, 40) || 'Foto');
       setActiveConv(conv);
     }
 
     setPromptInput('');
+    setPendingImage(null);
     setSending(true);
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
@@ -283,9 +330,9 @@ export const CoachAiScreen: React.FC<{
     const savedUserMsg = await addAiMessage({
       conversationId: conv.id,
       role: 'user',
-      content: textToSend,
+      content: displayText,
       updateTitleWith:
-        historyBeforeSend.length === 0 ? textToSend : undefined,
+        historyBeforeSend.length === 0 ? displayText : undefined,
     });
     setMessages((prev) => [...prev, savedUserMsg]);
 
@@ -295,6 +342,9 @@ export const CoachAiScreen: React.FC<{
         apiKey,
         history: historyBeforeSend,
         userPrompt: textToSend,
+        image: imageToSend
+          ? { base64: imageToSend.base64, mimeType: imageToSend.mimeType }
+          : null,
       });
 
       // Gemini pode ter trocado de modelo sozinho — sincroniza o estado local
@@ -503,7 +553,7 @@ export const CoachAiScreen: React.FC<{
                 onPress={openSettingsModal}
                 haptic="light"
               >
-                <Ionicons name="moon" size={16} color={COLORS.black} />
+                <Ionicons name="fitness" size={16} color={COLORS.black} />
                 <Text style={styles.setupKeyBannerText}>Começar</Text>
               </PressableScale>
             )}
@@ -750,10 +800,37 @@ export const CoachAiScreen: React.FC<{
 
       {/* Composer sobe junto com o teclado */}
       <KeyboardStickyView offset={{ closed: 0, opened: 0 }}>
+        {pendingImage ? (
+          <View style={styles.pendingPhotoBar}>
+            <Image
+              source={{ uri: pendingImage.previewUri }}
+              style={styles.pendingPhotoThumb}
+            />
+            <Text style={styles.pendingPhotoText} numberOfLines={1}>
+              Foto pronta para enviar
+            </Text>
+            <Pressable
+              onPress={() => setPendingImage(null)}
+              hitSlop={8}
+              accessibilityLabel="Remover foto"
+            >
+              <Ionicons name="close-circle" size={20} color={COLORS.textMuted} />
+            </Pressable>
+          </View>
+        ) : null}
         <View style={styles.composerBar}>
+          <PressableScale
+            style={styles.attachPhotoBtn}
+            onPress={attachCoachPhoto}
+            disabled={sending}
+            haptic="light"
+            accessibilityLabel="Anexar foto"
+          >
+            <Ionicons name="camera-outline" size={20} color={COLORS.white} />
+          </PressableScale>
           <TextInput
             style={styles.composerInput}
-            placeholder="Pergunte sobre treino ou dieta…"
+            placeholder="Pergunte ou mande uma foto…"
             placeholderTextColor={COLORS.textMuted}
             multiline
             value={promptInput}
@@ -762,9 +839,10 @@ export const CoachAiScreen: React.FC<{
           <PressableScale
             style={[
               styles.sendBtn,
-              (!promptInput.trim() || sending) && styles.sendBtnDisabled,
+              ((!promptInput.trim() && !pendingImage) || sending) &&
+                styles.sendBtnDisabled,
             ]}
-            disabled={!promptInput.trim() || sending}
+            disabled={(!promptInput.trim() && !pendingImage) || sending}
             onPress={() => handleSendMessage()}
             haptic="light"
             accessibilityLabel="Enviar"
@@ -1329,7 +1407,7 @@ function LunaAvatar({
         ]}
       >
         <Ionicons
-          name="moon"
+          name="fitness"
           size={Math.max(12, Math.round(size * 0.48))}
           color={COLORS.black}
         />
@@ -1716,6 +1794,29 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: COLORS.luna,
   },
+  pendingPhotoBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: SPACING.md,
+    paddingTop: 8,
+    backgroundColor: COLORS.bgSecondary,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: COLORS.border,
+  },
+  pendingPhotoThumb: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.sm,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+  },
+  pendingPhotoText: {
+    flex: 1,
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
+  },
   composerBar: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -1726,6 +1827,17 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: COLORS.border,
     gap: 10,
+  },
+  attachPhotoBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    marginBottom: 4,
   },
   composerInput: {
     flex: 1,
