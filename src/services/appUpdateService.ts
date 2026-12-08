@@ -79,12 +79,18 @@ export async function clearUpdateReminders(): Promise<void> {
 
 /**
  * Compara o build instalado com o manifesto público.
- * Respeita "pular esta versão" e "deixar para depois".
+ * Respeita "pular esta versão" e "deixar para depois",
+ * a menos que `ignoreReminders` (busca manual nas configs).
  */
-export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
+export async function checkForAppUpdate(options?: {
+  ignoreReminders?: boolean;
+}): Promise<UpdateCheckResult> {
   const manifest = await fetchUpdateManifest();
   if (!manifest) {
-    return { status: 'unavailable', message: 'Manifesto de atualização indisponível.' };
+    return {
+      status: 'unavailable',
+      message: 'Manifesto de atualização indisponível.',
+    };
   }
 
   const installed = getInstalledVersion();
@@ -97,7 +103,7 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
     manifest.minVersionCode > installed.versionCode;
   const force = Boolean(manifest.force) || forceByMin;
 
-  if (!force) {
+  if (!force && !options?.ignoreReminders) {
     const skipped = await AsyncStorage.getItem(SKIPPED_VERSION_KEY);
     if (skipped && skipped === manifest.version) {
       return { status: 'skipped' };

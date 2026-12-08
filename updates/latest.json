@@ -1,10 +1,10 @@
 {
-  "version": "2.2.2",
-  "versionCode": 16,
+  "version": "2.2.3",
+  "versionCode": 17,
   "minVersionCode": 1,
-  "title": "Vcad 2.2.2",
-  "notes": "Corrige layout do diário; dias da ficha em bolinhas.",
+  "title": "Vcad 2.2.3",
+  "notes": "Coach registra treino feito no histórico; buscar atualização nas configs.",
   "publishedAt": "2026-12-08",
-  "apkUrl": "https://github.com/KairoHenrique/vcad/releases/download/v2.2.2/Vcad.apk",
+  "apkUrl": "https://github.com/KairoHenrique/vcad/releases/download/v2.2.3/Vcad.apk",
   "force": false
 }

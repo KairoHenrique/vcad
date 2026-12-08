@@ -423,6 +423,30 @@ export interface AiSuggestedMeal {
   observacao?: string;
 }
 
+/** Série já realizada (treino feito) para registrar no histórico. */
+export interface AiSuggestedSessionSet {
+  pesoKg: number;
+  reps: number;
+}
+
+export interface AiSuggestedSessionExercise {
+  nome: string;
+  categoria?: ExerciseCategory;
+  equipamento?: string;
+  musculosPrimarios?: MuscleId[];
+  musculosSecundarios?: MuscleId[];
+  series: AiSuggestedSessionSet[];
+}
+
+/** Treino já feito, pronto para 1 toque no histórico. */
+export interface AiSuggestedWorkoutSession {
+  nomeTreino: string;
+  dataIso?: string;
+  duracaoMin?: number;
+  notas?: string;
+  exercicios: AiSuggestedSessionExercise[];
+}
+
 export interface AiConversation {
   id: string;
   titulo: string;
@@ -439,6 +463,8 @@ export interface AiChatMessage {
   savedPlanIndexes: number[];
   suggestedMeals: AiSuggestedMeal[];
   savedMealIndexes: number[];
+  suggestedSessions: AiSuggestedWorkoutSession[];
+  savedSessionIndexes: number[];
   criadoEm: string;
 }
 

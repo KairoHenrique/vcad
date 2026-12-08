@@ -31,6 +31,7 @@ import {
   postponeUpdate,
   skipUpdateVersion,
 } from './src/services/appUpdateService';
+import { APP_VERSION } from './src/config/appVersion';
 import { AppUpdateModal } from './src/components/AppUpdateModal';
 import { FloatingRestTimer } from './src/components/FloatingRestTimer';
 import {
@@ -94,7 +95,8 @@ const NAV_ITEMS: {
 
 const VcadMainShell: React.FC = () => {
   const insets = useSafeAreaInsets();
-  const { restTimerRunning, toggleRestTimerPause } = useUI();
+  const { restTimerRunning, toggleRestTimerPause, showToast } = useUI();
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
 
   const [gate, setGate] = useState<'boot' | 'onboarding' | 'ready'>('boot');
   const [bootError, setBootError] = useState('');
@@ -217,6 +219,36 @@ const VcadMainShell: React.FC = () => {
     setUpdateModalOpen(false);
   }, [updateManifest]);
 
+  const handleManualUpdateCheck = useCallback(async () => {
+    if (checkingUpdate) return;
+    setCheckingUpdate(true);
+    setProfileModalVisible(false);
+    try {
+      const result = await checkForAppUpdate({ ignoreReminders: true });
+      if (result.status === 'available') {
+        setUpdateManifest(result.manifest);
+        setUpdateForce(result.force);
+        setUpdateModalOpen(true);
+        return;
+      }
+      if (result.status === 'up_to_date') {
+        showToast(
+          'Você já está atualizado',
+          `Versão instalada: ${APP_VERSION}`,
+          'success'
+        );
+        return;
+      }
+      showToast(
+        'Não foi possível checar',
+        result.message || 'Tente de novo com internet.',
+        'error'
+      );
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }, [checkingUpdate, showToast]);
+
   if (gate === 'onboarding') {
     return <OnboardingScreen onFinished={() => setGate('ready')} />;
   }
@@ -314,6 +346,8 @@ const VcadMainShell: React.FC = () => {
             profileModalVisible={profileModalVisible}
             onCloseProfileModal={() => setProfileModalVisible(false)}
             onOpenProfileModal={() => setProfileModalVisible(true)}
+            onCheckForUpdate={handleManualUpdateCheck}
+            checkingUpdate={checkingUpdate}
           />
         </View>
 
@@ -339,6 +373,7 @@ const VcadMainShell: React.FC = () => {
           <CoachAiScreen
             onWorkoutPlanSaved={bumpRefresh}
             onMealSaved={bumpRefresh}
+            onSessionSaved={bumpRefresh}
           />
         )}
 

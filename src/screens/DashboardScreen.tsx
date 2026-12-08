@@ -43,6 +43,7 @@ import {
 } from '../services/backupAndSoundService';
 import { MonochromeMacroDistribution } from '../components/MonochromeCharts';
 import { TrainingCalendar } from '../components/TrainingCalendar';
+import { APP_VERSION } from '../config/appVersion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUI } from '../context/UIContext';
 import { useContentBottomPadding } from '../hooks/useContentBottomPadding';
@@ -72,6 +73,8 @@ export const DashboardScreen: React.FC<{
   profileModalVisible: boolean;
   onCloseProfileModal: () => void;
   onOpenProfileModal: () => void;
+  onCheckForUpdate?: () => void;
+  checkingUpdate?: boolean;
 }> = ({
   refreshToken,
   onNavigateTab,
@@ -79,6 +82,8 @@ export const DashboardScreen: React.FC<{
   profileModalVisible,
   onCloseProfileModal,
   onOpenProfileModal,
+  onCheckForUpdate,
+  checkingUpdate = false,
 }) => {
   const { showToast, confirmAction } = useUI();
   const insets = useSafeAreaInsets();
@@ -794,6 +799,37 @@ export const DashboardScreen: React.FC<{
                 <Text style={styles.syncNowBtnText}>Salvar Perfil</Text>
               </Pressable>
 
+              <View style={styles.updateSection}>
+                <Text style={styles.microUpper}>APP</Text>
+                <Text style={[styles.cardSubtitle, { marginBottom: 10 }]}>
+                  Versão instalada: {APP_VERSION}. Busca o manifesto público no
+                  GitHub e avisa se houver APK novo.
+                </Text>
+                <Pressable
+                  style={[
+                    styles.updateCheckBtn,
+                    checkingUpdate && styles.updateCheckBtnDisabled,
+                  ]}
+                  onPress={onCheckForUpdate}
+                  disabled={checkingUpdate || !onCheckForUpdate}
+                >
+                  <Ionicons
+                    name={
+                      checkingUpdate
+                        ? 'hourglass-outline'
+                        : 'cloud-download-outline'
+                    }
+                    size={16}
+                    color={COLORS.black}
+                  />
+                  <Text style={styles.updateCheckBtnText}>
+                    {checkingUpdate
+                      ? 'Buscando…'
+                      : 'Buscar atualização'}
+                  </Text>
+                </Pressable>
+              </View>
+
               {/* Seção Backup 100% Offline JSON */}
               <View style={styles.backupSection}>
                 <Text style={styles.microUpper}>
@@ -1208,6 +1244,29 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     fontSize: 13,
     fontWeight: '700',
+  },
+  updateSection: {
+    marginTop: 18,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  updateCheckBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: COLORS.white,
+    borderRadius: RADIUS.md,
+    paddingVertical: 12,
+  },
+  updateCheckBtnDisabled: {
+    opacity: 0.55,
+  },
+  updateCheckBtnText: {
+    color: COLORS.black,
+    fontSize: 14,
+    fontWeight: '800',
   },
   backupSection: {
     marginTop: 18,

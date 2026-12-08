@@ -6,7 +6,10 @@ import {
   AiProviderId,
   AiSuggestedMeal,
   AiSuggestedMealItem,
+  AiSuggestedSessionExercise,
+  AiSuggestedSessionSet,
   AiSuggestedWorkoutPlan,
+  AiSuggestedWorkoutSession,
   MealSlot,
 } from '../types/models';
 import { buildLightweightAiUserContext } from '../database/db';
@@ -69,7 +72,7 @@ ESCOPO OBRIGATÓRIO (FILTRO RÍGIDO):
 
 REGRAS OBRIGATÓRIAS:
 1. Responda SEMPRE 100% em Português do Brasil (PT-BR), de forma direta, técnica, motivadora e bem estruturada. Pode usar **negrito** e listas com "- " — o app formata isso. Não use HTML nem tabelas markdown.
-1b. NUNCA mostre JSON, código, chaves \`{}\`, arrays \`[]\` ou blocos \`\`\` no texto que a pessoa lê. Os blocos \`\`\`vcad_meal\`\`\` / \`\`\`vcad_plan\`\`\` são só para o app (no FINAL, depois da explicação em português). No texto visível, fale normal: "Arroz 150g (~192 kcal)", nunca cole o objeto JSON.
+1b. NUNCA mostre JSON, código, chaves \`{}\`, arrays \`[]\` ou blocos \`\`\` no texto que a pessoa lê. Os blocos \`\`\`vcad_meal\`\`\` / \`\`\`vcad_plan\`\`\` / \`\`\`vcad_session\`\`\` são só para o app (no FINAL, depois da explicação em português). No texto visível, fale normal: "Arroz 150g (~192 kcal)" ou "Supino 4x8 a 60kg", nunca cole o objeto JSON.
 2. Se o contexto JSON do aluno for fornecido na mensagem, utilize os números reais dele (peso, BF%, SMM, TMB, calorias/proteínas já ingeridas hoje, passos do Samsung Health e cargas recentes) para personalizar a resposta. Não repita esse JSON na resposta.
 3. REGISTRO DE REFEIÇÃO NO APP:
 - Se a pessoa disser o que comeu, quiser "registrar", "lançar", "anotar" ou "salvar" refeição/comida no diário: PRIMEIRO pergunte se ela quer que você registre isso agora no app (ex.: "Quer que eu registre no diário do Vcad?"). NÃO emita bloco \`\`\`vcad_meal\`\`\` nessa mensagem de pergunta.
@@ -91,6 +94,29 @@ REGRAS OBRIGATÓRIAS:
 }
 \`\`\`
 - Sem confirmação explícita, nunca invente registro automático. Sugestão de cardápio futuro ≠ registro do que já comeu.
+3b. REGISTRO DE TREINO FEITO NO HISTÓRICO:
+- Se a pessoa contar um treino que JÁ FEZ (hoje ou em outro dia), disser que treinou diferente da ficha, listar exercícios/séries/cargas que realizou, ou pedir para "registrar", "lançar", "anotar" ou "salvar" o treino no histórico: PRIMEIRO confirme se quer registrar no app (ex.: "Quer que eu registre esse treino no histórico do Vcad?"). NÃO emita \`\`\`vcad_session\`\`\` nessa pergunta.
+- Só depois da confirmação (sim, registra, pode lançar, salva, foi isso, etc.) INCLUA AO FINAL um bloco \`\`\`vcad_session\`\`\` com o que ela descreveu. Use dataIso de hoje (YYYY-MM-DD do contexto) se for "hoje"/não especificar. Estime reps/cargas de forma razoável só quando ela der faixa; não invente treino que ela não descreveu.
+\`\`\`vcad_session
+{
+  "nomeTreino": "Peito — variação de hoje",
+  "dataIso": "2026-12-08",
+  "duracaoMin": 55,
+  "notas": "Trocou supino livre por máquina",
+  "exercicios": [
+    {
+      "nome": "Supino Máquina",
+      "categoria": "Peito",
+      "series": [
+        { "pesoKg": 40, "reps": 12 },
+        { "pesoKg": 45, "reps": 10 },
+        { "pesoKg": 45, "reps": 8 }
+      ]
+    }
+  ]
+}
+\`\`\`
+- Ficha futura (montar treino para depois) usa \`\`\`vcad_plan\`\`\`. Treino já realizado usa \`\`\`vcad_session\`\`\`. Não misture.
 4. SEMPRE QUE O USUÁRIO PEDIR PARA MONTAR, CRIAR OU AJUSTAR UMA FICHA DE TREINO (ou divisão ABC / Upper-Lower / Calistenia), explique brevemente a estratégia no texto e INCLUA AO FINAL DA RESPOSTA um bloco JSON cercado por \`\`\`vcad_plan ... \`\`\` seguindo EXATAMENTE este formato para habilitar o botão "Salvar ficha":
 
 \`\`\`vcad_plan
@@ -391,10 +417,97 @@ function normalizeCandidateMeal(obj: any): AiSuggestedMeal | null {
   };
 }
 
+function normalizeSessionSet(raw: any): AiSuggestedSessionSet | null {
+  const pesoKg = Math.max(0, Number(raw?.pesoKg ?? raw?.peso ?? raw?.kg ?? 0));
+  const reps = Math.max(
+    1,
+    Math.round(Number(raw?.reps ?? raw?.repeticoes ?? raw?.repsFeitas ?? 1))
+  );
+  if (!Number.isFinite(pesoKg) || !Number.isFinite(reps)) return null;
+  return { pesoKg: Number(pesoKg.toFixed(2)), reps };
+}
+
+function normalizeSessionExercise(raw: any): AiSuggestedSessionExercise | null {
+  const nome = String(raw?.nome || raw?.exercicio || raw?.exerciseNome || '').trim();
+  if (!nome) return null;
+  const seriesRaw = Array.isArray(raw?.series)
+    ? raw.series
+    : Array.isArray(raw?.sets)
+      ? raw.sets
+      : null;
+  if (!seriesRaw || seriesRaw.length === 0) return null;
+  const series = seriesRaw
+    .map(normalizeSessionSet)
+    .filter((s: AiSuggestedSessionSet | null): s is AiSuggestedSessionSet =>
+      Boolean(s)
+    );
+  if (series.length === 0) return null;
+  return {
+    nome,
+    categoria: raw?.categoria,
+    equipamento: raw?.equipamento,
+    musculosPrimarios: Array.isArray(raw?.musculosPrimarios)
+      ? raw.musculosPrimarios
+      : undefined,
+    musculosSecundarios: Array.isArray(raw?.musculosSecundarios)
+      ? raw.musculosSecundarios
+      : undefined,
+    series,
+  };
+}
+
+function normalizeCandidateSession(obj: any): AiSuggestedWorkoutSession | null {
+  if (!obj || typeof obj !== 'object') return null;
+  // Evita confundir ficha futura (só planejamento) com sessão feita
+  if (Array.isArray(obj.fichas)) return null;
+  const exRaw = Array.isArray(obj.exercicios)
+    ? obj.exercicios
+    : Array.isArray(obj.exercises)
+      ? obj.exercises
+      : null;
+  if (!exRaw || exRaw.length === 0) return null;
+
+  // Sessão precisa ter series[] com peso/reps; ficha tem seriesEsperadas
+  const looksLikeSession = exRaw.some(
+    (e: any) =>
+      Array.isArray(e?.series) ||
+      Array.isArray(e?.sets) ||
+      e?.pesoKg != null ||
+      e?.reps != null
+  );
+  if (!looksLikeSession && (obj.diasSemana || obj.descricao) && !obj.nomeTreino) {
+    return null;
+  }
+
+  const exercicios = exRaw
+    .map(normalizeSessionExercise)
+    .filter(
+      (e: AiSuggestedSessionExercise | null): e is AiSuggestedSessionExercise =>
+        Boolean(e)
+    );
+  if (exercicios.length === 0) return null;
+
+  const nomeTreino = String(
+    obj.nomeTreino || obj.nome || obj.titulo || 'Treino registrado'
+  ).trim();
+  const duracaoMinRaw = Number(obj.duracaoMin ?? obj.duracao ?? obj.minutos);
+  return {
+    nomeTreino: nomeTreino || 'Treino registrado',
+    dataIso: obj.dataIso ? String(obj.dataIso).slice(0, 10) : undefined,
+    duracaoMin:
+      Number.isFinite(duracaoMinRaw) && duracaoMinRaw > 0
+        ? Math.round(duracaoMinRaw)
+        : undefined,
+    notas: obj.notas ? String(obj.notas) : undefined,
+    exercicios,
+  };
+}
+
 function tryConsumeStructuredPayload(
   parsed: any,
   plans: AiSuggestedWorkoutPlan[],
-  meals: AiSuggestedMeal[]
+  meals: AiSuggestedMeal[],
+  sessions: AiSuggestedWorkoutSession[]
 ): boolean {
   if (!parsed) return false;
 
@@ -420,6 +533,29 @@ function tryConsumeStructuredPayload(
     return added > 0;
   }
 
+  if (
+    parsed?.nomeTreino ||
+    parsed?.treinoFeito ||
+    (parsed?.exercicios &&
+      Array.isArray(parsed.exercicios) &&
+      parsed.exercicios[0]?.series)
+  ) {
+    const list = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.sessoes)
+        ? parsed.sessoes
+        : [parsed];
+    let added = 0;
+    for (const item of list) {
+      const norm = normalizeCandidateSession(item);
+      if (norm) {
+        sessions.push(norm);
+        added++;
+      }
+    }
+    if (added > 0) return true;
+  }
+
   if (parsed && Array.isArray(parsed.fichas)) {
     let added = 0;
     for (const f of parsed.fichas) {
@@ -441,6 +577,12 @@ function tryConsumeStructuredPayload(
         added++;
         continue;
       }
+      const asSession = normalizeCandidateSession(f);
+      if (asSession) {
+        sessions.push(asSession);
+        added++;
+        continue;
+      }
       const norm = normalizeCandidatePlan(f);
       if (norm && norm.exercicios.length > 0) {
         plans.push(norm);
@@ -453,6 +595,12 @@ function tryConsumeStructuredPayload(
   const singleMeal = normalizeCandidateMeal(parsed);
   if (singleMeal) {
     meals.push(singleMeal);
+    return true;
+  }
+
+  const singleSession = normalizeCandidateSession(parsed);
+  if (singleSession) {
+    sessions.push(singleSession);
     return true;
   }
 
@@ -479,6 +627,7 @@ function looksLikeAppJsonDump(parsed: unknown): boolean {
     'itens',
     'fichas',
     'exercicios',
+    'nomeTreino',
     'kcal',
     'gramas',
     'proteina',
@@ -488,6 +637,7 @@ function looksLikeAppJsonDump(parsed: unknown): boolean {
     'seriesEsperadas',
     'repsEsperadas',
     'descansoSeg',
+    'pesoKg',
     'nomeItem',
     'metaKcal',
     'perfil',
@@ -502,7 +652,8 @@ function looksLikeAppJsonDump(parsed: unknown): boolean {
 function stripBareStructuredJson(
   text: string,
   plans: AiSuggestedWorkoutPlan[],
-  meals: AiSuggestedMeal[]
+  meals: AiSuggestedMeal[],
+  sessions: AiSuggestedWorkoutSession[]
 ): string {
   let out = text;
   const candidates: { start: number; end: number }[] = [];
@@ -539,7 +690,12 @@ function stripBareStructuredJson(
     if (slice.length < 12) continue;
     try {
       const parsed = JSON.parse(slice);
-      const consumed = tryConsumeStructuredPayload(parsed, plans, meals);
+      const consumed = tryConsumeStructuredPayload(
+        parsed,
+        plans,
+        meals,
+        sessions
+      );
       if (consumed || looksLikeAppJsonDump(parsed) || typeof parsed === 'object') {
         out = `${out.slice(0, start)}${out.slice(end)}`;
       }
@@ -551,43 +707,59 @@ function stripBareStructuredJson(
 }
 
 /**
- * Extrai blocos ```vcad_plan``` / ```vcad_meal``` (e json legado de ficha)
- * e devolve texto limpo + fichas/refeições para salvar com 1 toque.
+ * Extrai blocos ```vcad_plan``` / ```vcad_meal``` / ```vcad_session```
+ * e devolve texto limpo + payloads para salvar com 1 toque.
  */
 export function parseAiResponseContent(rawText: string): {
   cleanText: string;
   plans: AiSuggestedWorkoutPlan[];
   meals: AiSuggestedMeal[];
+  sessions: AiSuggestedWorkoutSession[];
 } {
   const plans: AiSuggestedWorkoutPlan[] = [];
   const meals: AiSuggestedMeal[] = [];
+  const sessions: AiSuggestedWorkoutSession[] = [];
 
   let cleanText = rawText
     // Fecha fence incompleto no fim (modelo corta a resposta)
-    .replace(/```(?:vcad_meal|vcad_plan|json)?\s*$/i, '')
-    .replace(/```vcad_meal\s*([\s\S]*?)```/gi, (fullMatch, jsonInner) => {
+    .replace(/```(?:vcad_meal|vcad_plan|vcad_session|json)?\s*$/i, '')
+    .replace(/```vcad_meal\s*([\s\S]*?)```/gi, (_fullMatch, jsonInner) => {
       try {
         const parsed = JSON.parse(jsonInner.trim());
-        return tryConsumeStructuredPayload(parsed, plans, meals) ? '' : '';
+        return tryConsumeStructuredPayload(parsed, plans, meals, sessions)
+          ? ''
+          : '';
       } catch {
         return '';
       }
     })
-    .replace(/```(?:vcad_plan|json)\s*([\s\S]*?)```/gi, (fullMatch, jsonInner) => {
+    .replace(/```vcad_session\s*([\s\S]*?)```/gi, (_fullMatch, jsonInner) => {
       try {
         const parsed = JSON.parse(jsonInner.trim());
-        return tryConsumeStructuredPayload(parsed, plans, meals) ? '' : '';
+        return tryConsumeStructuredPayload(parsed, plans, meals, sessions)
+          ? ''
+          : '';
+      } catch {
+        return '';
+      }
+    })
+    .replace(/```(?:vcad_plan|json)\s*([\s\S]*?)```/gi, (_fullMatch, jsonInner) => {
+      try {
+        const parsed = JSON.parse(jsonInner.trim());
+        return tryConsumeStructuredPayload(parsed, plans, meals, sessions)
+          ? ''
+          : '';
       } catch {
         return '';
       }
     })
     // Qualquer fence restante (código/json genérico)
-    .replace(/```[\w-]*\s*([\s\S]*?)```/g, (fullMatch, inner) => {
+    .replace(/```[\w-]*\s*([\s\S]*?)```/g, (_fullMatch, inner) => {
       const trimmed = String(inner || '').trim();
       if (!trimmed) return '';
       try {
         const parsed = JSON.parse(trimmed);
-        if (tryConsumeStructuredPayload(parsed, plans, meals)) return '';
+        if (tryConsumeStructuredPayload(parsed, plans, meals, sessions)) return '';
         // JSON genérico não deve aparecer na bolha
         if (typeof parsed === 'object') return '';
       } catch {
@@ -597,22 +769,25 @@ export function parseAiResponseContent(rawText: string): {
       return '';
     });
 
-  cleanText = stripBareStructuredJson(cleanText, plans, meals)
+  cleanText = stripBareStructuredJson(cleanText, plans, meals, sessions)
     .replace(/\n{3,}/g, '\n\n')
     .replace(/[ \t]+\n/g, '\n')
     .trim();
 
   const fallback =
-    meals.length > 0
-      ? 'Refeição pronta abaixo para salvar no Diário:'
-      : plans.length > 0
-      ? 'Ficha pronta abaixo para salvar no Treinos:'
-      : cleanText;
+    sessions.length > 0
+      ? 'Treino pronto abaixo para registrar no Histórico:'
+      : meals.length > 0
+        ? 'Refeição pronta abaixo para salvar no Diário:'
+        : plans.length > 0
+          ? 'Ficha pronta abaixo para salvar no Treinos:'
+          : cleanText;
 
   return {
     cleanText: cleanText || fallback,
     plans,
     meals,
+    sessions,
   };
 }
 
@@ -752,6 +927,7 @@ async function sendGeminiWithModelFallback(params: {
   cleanText: string;
   plans: AiSuggestedWorkoutPlan[];
   meals: AiSuggestedMeal[];
+  sessions: AiSuggestedWorkoutSession[];
 }> {
   let available: string[] = [];
   try {
@@ -811,6 +987,7 @@ export async function sendCoachChatCompletion(params: {
   cleanText: string;
   plans: AiSuggestedWorkoutPlan[];
   meals: AiSuggestedMeal[];
+  sessions: AiSuggestedWorkoutSession[];
 }> {
   const key = sanitizeApiKey(params.apiKey);
   if (!key) {

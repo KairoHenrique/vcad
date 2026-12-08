@@ -4,6 +4,7 @@ import {
   AiConversation,
   AiSuggestedMeal,
   AiSuggestedWorkoutPlan,
+  AiSuggestedWorkoutSession,
   BioimpedanceRecord,
   BleOffsetConfig,
   DiaryEntry,
@@ -2612,56 +2613,64 @@ export async function deleteAiConversation(conversationId: string): Promise<void
 function encodeAiMessagePayload(params: {
   plans: AiSuggestedWorkoutPlan[];
   meals: AiSuggestedMeal[];
+  sessions: AiSuggestedWorkoutSession[];
 }): string {
   return JSON.stringify({
     plans: params.plans,
     meals: params.meals,
+    sessions: params.sessions,
   });
 }
 
 function decodeAiMessagePayload(raw: string): {
   plans: AiSuggestedWorkoutPlan[];
   meals: AiSuggestedMeal[];
+  sessions: AiSuggestedWorkoutSession[];
 } {
   try {
     const parsed = JSON.parse(raw || '[]');
     if (Array.isArray(parsed)) {
-      return { plans: parsed, meals: [] };
+      return { plans: parsed, meals: [], sessions: [] };
     }
     return {
       plans: Array.isArray(parsed?.plans) ? parsed.plans : [],
       meals: Array.isArray(parsed?.meals) ? parsed.meals : [],
+      sessions: Array.isArray(parsed?.sessions) ? parsed.sessions : [],
     };
   } catch {
-    return { plans: [], meals: [] };
+    return { plans: [], meals: [], sessions: [] };
   }
 }
 
 function encodeAiSavedIndexes(params: {
   plans: number[];
   meals: number[];
+  sessions: number[];
 }): string {
   return JSON.stringify({
     plans: params.plans,
     meals: params.meals,
+    sessions: params.sessions,
   });
 }
 
 function decodeAiSavedIndexes(raw: string): {
   plans: number[];
   meals: number[];
+  sessions: number[];
 } {
   try {
     const parsed = JSON.parse(raw || '[]');
     if (Array.isArray(parsed)) {
-      return { plans: parsed, meals: [] };
+      return { plans: parsed, meals: [], sessions: [] };
     }
     return {
       plans: Array.isArray(parsed?.plans) ? parsed.plans : [],
       meals: Array.isArray(parsed?.meals) ? parsed.meals : [],
+      sessions: Array.isArray(parsed?.sessions) ? parsed.sessions : [],
     };
   } catch {
-    return { plans: [], meals: [] };
+    return { plans: [], meals: [], sessions: [] };
   }
 }
 
@@ -2683,6 +2692,8 @@ export async function getAiMessages(conversationId: string): Promise<AiChatMessa
       savedPlanIndexes: saved.plans,
       suggestedMeals: payload.meals,
       savedMealIndexes: saved.meals,
+      suggestedSessions: payload.sessions,
+      savedSessionIndexes: saved.sessions,
       criadoEm: r.criado_em,
     };
   });
@@ -2694,6 +2705,7 @@ export async function addAiMessage(params: {
   content: string;
   suggestedPlans?: AiSuggestedWorkoutPlan[];
   suggestedMeals?: AiSuggestedMeal[];
+  suggestedSessions?: AiSuggestedWorkoutSession[];
   updateTitleWith?: string;
 }): Promise<AiChatMessage> {
   const db = await getDb();
@@ -2701,6 +2713,7 @@ export async function addAiMessage(params: {
   const now = new Date().toISOString();
   const plans = params.suggestedPlans || [];
   const meals = params.suggestedMeals || [];
+  const sessions = params.suggestedSessions || [];
 
   await db.runAsync(
     `INSERT INTO ai_messages (
@@ -2711,8 +2724,8 @@ export async function addAiMessage(params: {
       params.conversationId,
       params.role,
       params.content,
-      encodeAiMessagePayload({ plans, meals }),
-      encodeAiSavedIndexes({ plans: [], meals: [] }),
+      encodeAiMessagePayload({ plans, meals, sessions }),
+      encodeAiSavedIndexes({ plans: [], meals: [], sessions: [] }),
       now,
     ]
   );
@@ -2739,6 +2752,8 @@ export async function addAiMessage(params: {
     savedPlanIndexes: [],
     suggestedMeals: meals,
     savedMealIndexes: [],
+    suggestedSessions: sessions,
+    savedSessionIndexes: [],
     criadoEm: now,
   };
 }
@@ -2781,6 +2796,25 @@ export async function markAiMealSavedInMessage(
   );
 }
 
+export async function markAiSessionSavedInMessage(
+  messageId: string,
+  sessionIndex: number
+): Promise<void> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ saved_indexes_json: string }>(
+    'SELECT saved_indexes_json FROM ai_messages WHERE id = ?',
+    [messageId]
+  );
+  const saved = decodeAiSavedIndexes(row?.saved_indexes_json || '[]');
+  if (!saved.sessions.includes(sessionIndex)) {
+    saved.sessions.push(sessionIndex);
+  }
+  await db.runAsync(
+    'UPDATE ai_messages SET saved_indexes_json = ? WHERE id = ?',
+    [encodeAiSavedIndexes(saved), messageId]
+  );
+}
+
 export async function saveAiSuggestedMealToDiary(
   meal: AiSuggestedMeal
 ): Promise<number> {
@@ -2803,6 +2837,124 @@ export async function saveAiSuggestedMealToDiary(
     count += 1;
   }
   return count;
+}
+
+/** Registra no histórico um treino já feito sugerido pelo coach. */
+export async function saveAiSuggestedWorkoutSession(
+  suggested: AiSuggestedWorkoutSession
+): Promise<WorkoutSession> {
+  const existing = await getAllExercises();
+  const byNorm = new Map(
+    existing.map((e) => [normalizeNameForMatch(e.nome), e])
+  );
+
+  const validCategories = new Set<ExerciseCategory>([
+    'Peito',
+    'Costas',
+    'Pernas',
+    'Ombros',
+    'Bíceps',
+    'Tríceps',
+    'Abdômen/Core',
+    'Cardio',
+  ]);
+  const validMuscles = new Set<MuscleId>([
+    'chest',
+    'front_delts',
+    'side_delts',
+    'rear_delts',
+    'traps',
+    'lats',
+    'upper_back',
+    'lower_back',
+    'biceps',
+    'triceps',
+    'forearms',
+    'abs',
+    'obliques',
+    'quads',
+    'hamstrings',
+    'glutes',
+    'adductors',
+    'calves',
+  ]);
+
+  const flatSets: Omit<WorkoutSessionSet, 'id' | 'sessionId'>[] = [];
+  const nowIso = new Date().toISOString();
+
+  for (const exInput of suggested.exercicios || []) {
+    if (!exInput.nome || !exInput.series?.length) continue;
+    const norm = normalizeNameForMatch(exInput.nome);
+    let targetEx = byNorm.get(norm);
+    if (!targetEx) {
+      for (const [k, candidate] of byNorm.entries()) {
+        if (k.length >= 6 && (norm.includes(k) || k.includes(norm))) {
+          targetEx = candidate;
+          break;
+        }
+      }
+    }
+    if (!targetEx) {
+      const cat: ExerciseCategory =
+        exInput.categoria && validCategories.has(exInput.categoria)
+          ? exInput.categoria
+          : 'Peito';
+      const prim = (exInput.musculosPrimarios || []).filter((m) =>
+        validMuscles.has(m)
+      );
+      const sec = (exInput.musculosSecundarios || []).filter(
+        (m) => validMuscles.has(m) && !prim.includes(m)
+      );
+      targetEx = await saveExercise({
+        nome: exInput.nome.trim(),
+        categoria: cat,
+        equipamento: exInput.equipamento?.trim() || 'Livre',
+        musculosPrimarios:
+          prim.length > 0 ? prim : DEFAULT_MUSCLES_BY_CATEGORY[cat],
+        musculosSecundarios: sec,
+        instrucoes: 'Exercício registrado via Seu Coach.',
+        isCustom: true,
+      });
+      byNorm.set(norm, targetEx);
+    }
+
+    exInput.series.forEach((s, idx) => {
+      flatSets.push({
+        exerciseId: targetEx!.id,
+        numeroSerie: idx + 1,
+        seriesEsperadasSnapshot: exInput.series.length,
+        repsEsperadasSnapshot: String(s.reps),
+        pesoKg: Math.max(0, Number(s.pesoKg) || 0),
+        repsFeitas: Math.max(1, Math.round(Number(s.reps) || 1)),
+        concluida: true,
+        isPr: false,
+        criadoEm: nowIso,
+      });
+    });
+  }
+
+  if (flatSets.length === 0) {
+    throw new Error('Nenhuma série válida para registrar no histórico.');
+  }
+
+  const dataIso = (suggested.dataIso || getTodayIso()).slice(0, 10);
+  const duracaoSeg = Math.max(
+    60,
+    Math.round((suggested.duracaoMin || Math.max(20, flatSets.length * 3)) * 60)
+  );
+  const end = new Date(`${dataIso}T12:00:00`);
+  const start = new Date(end.getTime() - duracaoSeg * 1000);
+
+  return saveCompletedWorkoutSession({
+    planId: null,
+    nomeTreino: suggested.nomeTreino.trim() || 'Treino pelo coach',
+    iniciadoEm: start.toISOString(),
+    finalizadoEm: end.toISOString(),
+    dataIso,
+    duracaoSeg,
+    notas: suggested.notas?.trim() || 'Registrado pelo Seu Coach',
+    sets: flatSets,
+  });
 }
 
 /**

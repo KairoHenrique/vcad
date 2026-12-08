@@ -37,6 +37,7 @@ import {
   AiProviderId,
   AiSuggestedMeal,
   AiSuggestedWorkoutPlan,
+  AiSuggestedWorkoutSession,
 } from '../types/models';
 import {
   addAiMessage,
@@ -49,8 +50,10 @@ import {
   markAiMealSavedInMessage,
   getUserProfile,
   markAiPlanSavedInMessage,
+  markAiSessionSavedInMessage,
   saveAiSuggestedMealToDiary,
   saveAiSuggestedWorkoutPlan,
+  saveAiSuggestedWorkoutSession,
 } from '../database/db';
 import {
   DEFAULT_AI_SETTINGS,
@@ -113,7 +116,8 @@ const QUICK_PROMPTS = [
 export const CoachAiScreen: React.FC<{
   onWorkoutPlanSaved?: () => void;
   onMealSaved?: () => void;
-}> = ({ onWorkoutPlanSaved, onMealSaved }) => {
+  onSessionSaved?: () => void;
+}> = ({ onWorkoutPlanSaved, onMealSaved, onSessionSaved }) => {
   const { showToast, confirmAction } = useUI();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
@@ -359,6 +363,7 @@ export const CoachAiScreen: React.FC<{
         content: reply.cleanText,
         suggestedPlans: reply.plans,
         suggestedMeals: reply.meals,
+        suggestedSessions: reply.sessions,
       });
       setMessages((prev) => [...prev, savedAssistant]);
       const convList = await getAiConversations();
@@ -431,6 +436,43 @@ export const CoachAiScreen: React.FC<{
       );
     } catch (e: any) {
       showToast('Erro ao salvar refeição', e?.message, 'error');
+    }
+  };
+
+  const handleSaveSuggestedSession = async (
+    messageId: string,
+    sessionIndex: number,
+    session: AiSuggestedWorkoutSession
+  ) => {
+    try {
+      const saved = await saveAiSuggestedWorkoutSession(session);
+      await markAiSessionSavedInMessage(messageId, sessionIndex);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId
+            ? {
+                ...m,
+                savedSessionIndexes: [
+                  ...(m.savedSessionIndexes || []),
+                  sessionIndex,
+                ],
+              }
+            : m
+        )
+      );
+      onSessionSaved?.();
+      onWorkoutPlanSaved?.();
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      showToast(
+        'Treino no histórico',
+        `${saved.nomeTreino} · ${saved.seriesTotais} séries · ${formatNumBr(
+          saved.volumeTotalKg,
+          0
+        )} kg`,
+        'success'
+      );
+    } catch (e: any) {
+      showToast('Erro ao registrar treino', e?.message, 'error');
     }
   };
 
@@ -776,6 +818,89 @@ export const CoachAiScreen: React.FC<{
                             {alreadySaved
                               ? 'Salva no Diário'
                               : 'Registrar no app'}
+                          </Text>
+                        </PressableScale>
+                      </View>
+                    );
+                  })}
+
+                {!isUser &&
+                  msg.suggestedSessions &&
+                  msg.suggestedSessions.map((session, sIdx) => {
+                    const alreadySaved = (
+                      msg.savedSessionIndexes || []
+                    ).includes(sIdx);
+                    const setCount = session.exercicios.reduce(
+                      (n, ex) => n + ex.series.length,
+                      0
+                    );
+                    return (
+                      <View
+                        key={`${msg.id}_session_${sIdx}`}
+                        style={styles.suggestedPlanCard}
+                      >
+                        <View style={styles.planCardTop}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.planBadge}>Histórico</Text>
+                            <Text style={styles.planCardTitle}>
+                              {session.nomeTreino}
+                            </Text>
+                            <Text style={styles.planCardSub}>
+                              {session.dataIso || 'hoje'} ·{' '}
+                              {session.exercicios.length} exercício(s) ·{' '}
+                              {setCount} séries
+                              {session.duracaoMin
+                                ? ` · ~${session.duracaoMin} min`
+                                : ''}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.planExercisesList}>
+                          {session.exercicios.map((ex, eIdx) => (
+                            <Text key={eIdx} style={styles.planExLine}>
+                              {eIdx + 1}. {ex.nome} —{' '}
+                              <Text style={styles.planExStrong}>
+                                {ex.series
+                                  .map(
+                                    (s) =>
+                                      `${formatNumBr(s.pesoKg, 0)}kg×${s.reps}`
+                                  )
+                                  .join(', ')}
+                              </Text>
+                            </Text>
+                          ))}
+                        </View>
+
+                        <PressableScale
+                          disabled={alreadySaved}
+                          style={[
+                            styles.savePlanOneTapBtn,
+                            alreadySaved && styles.savePlanOneTapBtnDone,
+                          ]}
+                          onPress={() =>
+                            handleSaveSuggestedSession(msg.id, sIdx, session)
+                          }
+                          haptic="light"
+                        >
+                          <Ionicons
+                            name={
+                              alreadySaved
+                                ? 'checkmark-circle'
+                                : 'calendar-outline'
+                            }
+                            size={17}
+                            color={alreadySaved ? COLORS.white : COLORS.black}
+                          />
+                          <Text
+                            style={[
+                              styles.savePlanOneTapText,
+                              alreadySaved && { color: COLORS.white },
+                            ]}
+                          >
+                            {alreadySaved
+                              ? 'Salvo no Histórico'
+                              : 'Registrar no histórico'}
                           </Text>
                         </PressableScale>
                       </View>
