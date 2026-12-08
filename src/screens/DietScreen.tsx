@@ -76,6 +76,43 @@ import {
 } from '../utils/format';
 import { estimateDailyEnergyGuide } from '../utils/profileTargets';
 
+type ConsumeLogMode = 'grams' | 'portion' | 'unit';
+
+function portionGramsOf(food: FoodItem): number {
+  const grams = food.porcaoPadraoG > 0 ? food.porcaoPadraoG : food.pesoUnidadeG;
+  return grams > 0 ? grams : 100;
+}
+
+function unitGramsOf(food: FoodItem): number {
+  const grams = food.pesoUnidadeG > 0 ? food.pesoUnidadeG : food.porcaoPadraoG;
+  return grams > 0 ? grams : 100;
+}
+
+function hasDistinctHouseholdUnit(food: FoodItem): boolean {
+  return Math.abs(portionGramsOf(food) - unitGramsOf(food)) > 0.5;
+}
+
+function recipePortionGrams(recipe: Recipe): number {
+  const portions = Math.max(1, recipe.rendimentoPorcoes || 1);
+  const total = recipe.pesoTotalG > 0 ? recipe.pesoTotalG : portions * 100;
+  return Math.max(1, total / portions);
+}
+
+function formatQtyInput(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '0';
+  const rounded = Math.round(value * 10) / 10;
+  if (Math.abs(rounded - Math.round(rounded)) < 0.05) {
+    return String(Math.round(rounded));
+  }
+  return rounded.toFixed(1).replace('.', ',');
+}
+
+function stepConsumeQty(currentRaw: string, delta: number): string {
+  const current = Math.max(0, parseDecimalBr(currentRaw, 0));
+  const next = Math.max(0.5, Math.round((current + delta) * 10) / 10);
+  return formatQtyInput(next);
+}
+
 const MEAL_SLOTS: MealSlot[] = [
   'Café da Manhã',
   'Almoço',
@@ -109,7 +146,7 @@ export const DietScreen: React.FC<{ onDataChanged?: () => void }> = ({
   const [launchSearch, setLaunchSearch] = useState('');
   const [selectedFoodToLog, setSelectedFoodToLog] = useState<FoodItem | null>(null);
   const [selectedRecipeToLog, setSelectedRecipeToLog] = useState<Recipe | null>(null);
-  const [logMode, setLogMode] = useState<'grams' | 'units'>('grams');
+  const [logMode, setLogMode] = useState<ConsumeLogMode>('portion');
   const [logAmountInput, setLogAmountInput] = useState('100');
 
   // Montador de Receitas ("Minhas Receitas")
@@ -392,7 +429,7 @@ export const DietScreen: React.FC<{ onDataChanged?: () => void }> = ({
     setLaunchSourceTab('recipes');
     setSelectedFoodToLog(null);
     setSelectedRecipeToLog(rec);
-    setLogMode('units');
+    setLogMode('portion');
     setLogAmountInput('1');
     setLaunchModalOpen(true);
   };
@@ -400,45 +437,46 @@ export const DietScreen: React.FC<{ onDataChanged?: () => void }> = ({
   const selectFoodForLogging = (fd: FoodItem) => {
     setSelectedFoodToLog(fd);
     setSelectedRecipeToLog(null);
-    setLogMode('grams');
-    setLogAmountInput(String(fd.porcaoPadraoG || 100));
+    setLogMode('portion');
+    setLogAmountInput('1');
   };
 
   const selectRecipeForLogging = (rec: Recipe) => {
     setSelectedRecipeToLog(rec);
     setSelectedFoodToLog(null);
-    setLogMode('grams');
-    const portionG = Math.round(
-      rec.pesoTotalG / Math.max(1, rec.rendimentoPorcoes)
-    );
-    setLogAmountInput(String(portionG || 100));
+    setLogMode('portion');
+    setLogAmountInput('1');
   };
 
   const previewLoggedMacros = useMemo(() => {
     const val = Math.max(0, parseDecimalBr(logAmountInput, 0));
     if (selectedFoodToLog) {
-      const grams =
-        logMode === 'grams' ? val : val * (selectedFoodToLog.pesoUnidadeG || 100);
-      const f = grams / 100;
+      const portionG = portionGramsOf(selectedFoodToLog);
+      const unitG = unitGramsOf(selectedFoodToLog);
+      const distinctUnit = hasDistinctHouseholdUnit(selectedFoodToLog);
+      let grams = val;
+      let qtyText = `${formatNumBr(grams, 0)}g`;
+      if (logMode === 'unit' && distinctUnit) {
+        grams = val * unitG;
+        qtyText = `${formatNumBr(val, 1)} × ${selectedFoodToLog.unidadeNome} (${formatNumBr(grams, 0)}g)`;
+      } else if (logMode !== 'grams') {
+        grams = val * portionG;
+        qtyText = `${formatNumBr(val, 1)} porção(ões) (${formatNumBr(grams, 0)}g)`;
+      }
+      const factor = grams / 100;
       return {
         grams,
-        qtyText:
-          logMode === 'grams'
-            ? `${formatNumBr(grams, 0)}g`
-            : `${formatNumBr(val, 1)} × ${selectedFoodToLog.unidadeNome} (${formatNumBr(
-                grams,
-                0
-              )}g)`,
-        kcal: selectedFoodToLog.kcal100g * f,
-        proteina: selectedFoodToLog.proteina100g * f,
-        carbo: selectedFoodToLog.carbo100g * f,
-        gordura: selectedFoodToLog.gordura100g * f,
+        qtyText,
+        kcal: selectedFoodToLog.kcal100g * factor,
+        proteina: selectedFoodToLog.proteina100g * factor,
+        carbo: selectedFoodToLog.carbo100g * factor,
+        gordura: selectedFoodToLog.gordura100g * factor,
       };
     }
 
     if (selectedRecipeToLog) {
       const totalG = Math.max(1, selectedRecipeToLog.pesoTotalG);
-      const portionG = totalG / Math.max(1, selectedRecipeToLog.rendimentoPorcoes);
+      const portionG = recipePortionGrams(selectedRecipeToLog);
       const grams = logMode === 'grams' ? val : val * portionG;
       const ratio = grams / totalG;
       return {
@@ -456,6 +494,66 @@ export const DietScreen: React.FC<{ onDataChanged?: () => void }> = ({
 
     return null;
   }, [selectedFoodToLog, selectedRecipeToLog, logMode, logAmountInput]);
+
+  const consumeBase = useMemo(() => {
+    if (selectedFoodToLog) {
+      return {
+        portionG: portionGramsOf(selectedFoodToLog),
+        unitG: unitGramsOf(selectedFoodToLog),
+        unitName: selectedFoodToLog.unidadeNome?.trim() || 'Unidade',
+        distinctUnit: hasDistinctHouseholdUnit(selectedFoodToLog),
+        isRecipe: false,
+      };
+    }
+    if (selectedRecipeToLog) {
+      const portionG = recipePortionGrams(selectedRecipeToLog);
+      return {
+        portionG,
+        unitG: portionG,
+        unitName: 'porção',
+        distinctUnit: false,
+        isRecipe: true,
+      };
+    }
+    return null;
+  }, [selectedFoodToLog, selectedRecipeToLog]);
+
+  const consumePortionHint = useMemo(() => {
+    if (!consumeBase) return '';
+    const grams = `${formatNumBr(consumeBase.portionG, 0)}g`;
+    if (consumeBase.isRecipe) return `1 porção = ${grams}`;
+    const genericName = /^por[cç][aã]o/i.test(consumeBase.unitName);
+    if (!consumeBase.distinctUnit && !genericName) {
+      return `1 porção = ${grams} (${consumeBase.unitName})`;
+    }
+    return `1 porção = ${grams}`;
+  }, [consumeBase]);
+
+  const chooseLogMode = (mode: ConsumeLogMode) => {
+    if (!consumeBase) {
+      setLogMode(mode);
+      return;
+    }
+    const qty = Math.max(0, parseDecimalBr(logAmountInput, 0));
+    const grams =
+      logMode === 'grams'
+        ? qty
+        : logMode === 'unit' && consumeBase.distinctUnit
+          ? qty * consumeBase.unitG
+          : qty * consumeBase.portionG;
+    if (mode === 'grams') {
+      setLogMode('grams');
+      setLogAmountInput(
+        String(Math.max(1, Math.round(grams || consumeBase.portionG)))
+      );
+      return;
+    }
+    const useUnit = mode === 'unit' && consumeBase.distinctUnit;
+    const each = useUnit ? consumeBase.unitG : consumeBase.portionG;
+    const count = grams > 0 ? grams / each : 1;
+    setLogMode(useUnit ? 'unit' : 'portion');
+    setLogAmountInput(formatQtyInput(count));
+  };
 
   const confirmAddToDiary = async () => {
     if (!previewLoggedMacros || previewLoggedMacros.grams <= 0) {
@@ -1719,10 +1817,7 @@ export const DietScreen: React.FC<{ onDataChanged?: () => void }> = ({
                       styles.unitModeBtn,
                       logMode === 'grams' && styles.unitModeBtnActive,
                     ]}
-                    onPress={() => {
-                      setLogMode('grams');
-                      setLogAmountInput('100');
-                    }}
+                    onPress={() => chooseLogMode('grams')}
                   >
                     <Text
                       style={[
@@ -1730,46 +1825,96 @@ export const DietScreen: React.FC<{ onDataChanged?: () => void }> = ({
                         logMode === 'grams' && styles.unitModeTextActive,
                       ]}
                     >
-                      Por Gramas (g)
+                      Gramas
                     </Text>
                   </Pressable>
                   <Pressable
                     style={[
                       styles.unitModeBtn,
-                      logMode === 'units' && styles.unitModeBtnActive,
+                      logMode === 'portion' && styles.unitModeBtnActive,
                     ]}
-                    onPress={() => {
-                      setLogMode('units');
-                      setLogAmountInput('1');
-                    }}
+                    onPress={() => chooseLogMode('portion')}
                   >
                     <Text
                       style={[
                         styles.unitModeText,
-                        logMode === 'units' && styles.unitModeTextActive,
+                        logMode === 'portion' && styles.unitModeTextActive,
                       ]}
                     >
-                      {selectedRecipeToLog
-                        ? 'Por Porções'
-                        : `Por ${selectedFoodToLog?.unidadeNome || 'Unidade'}`}
+                      1 porção
                     </Text>
                   </Pressable>
+                  {consumeBase?.distinctUnit ? (
+                    <Pressable
+                      style={[
+                        styles.unitModeBtn,
+                        logMode === 'unit' && styles.unitModeBtnActive,
+                      ]}
+                      onPress={() => chooseLogMode('unit')}
+                    >
+                      <Text
+                        numberOfLines={2}
+                        style={[
+                          styles.unitModeText,
+                          logMode === 'unit' && styles.unitModeTextActive,
+                        ]}
+                      >
+                        {consumeBase.unitName}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                 </View>
 
                 <Text style={styles.inputLabel}>
-                  {logMode === 'grams'
-                    ? 'Quantidade consumida em gramas (g)'
-                    : selectedRecipeToLog
-                    ? 'Quantas porções você comeu?'
-                    : `Quantidade de "${selectedFoodToLog?.unidadeNome}" (${selectedFoodToLog?.pesoUnidadeG}g cada)`}
+                  {logMode === 'grams' ? 'Quantidade em gramas (g)' : 'Quantidade'}
                 </Text>
-                <TextInput
-                  style={styles.bigQtyInput}
-                  keyboardType="decimal-pad"
-                  value={logAmountInput}
-                  onChangeText={setLogAmountInput}
-                  autoFocus
-                />
+                {logMode === 'grams' ? (
+                  <TextInput
+                    style={styles.bigQtyInput}
+                    keyboardType="decimal-pad"
+                    value={logAmountInput}
+                    onChangeText={setLogAmountInput}
+                    autoFocus
+                  />
+                ) : (
+                  <View style={styles.qtyRow}>
+                    <Pressable
+                      style={styles.qtyStepBtn}
+                      onPress={() =>
+                        setLogAmountInput(stepConsumeQty(logAmountInput, -1))
+                      }
+                      accessibilityLabel="Diminuir quantidade"
+                    >
+                      <Ionicons name="remove" size={22} color={COLORS.white} />
+                    </Pressable>
+                    <TextInput
+                      style={[styles.bigQtyInput, styles.qtyRowInput]}
+                      keyboardType="decimal-pad"
+                      value={logAmountInput}
+                      onChangeText={setLogAmountInput}
+                      autoFocus
+                    />
+                    <Pressable
+                      style={styles.qtyStepBtn}
+                      onPress={() =>
+                        setLogAmountInput(stepConsumeQty(logAmountInput, 1))
+                      }
+                      accessibilityLabel="Aumentar quantidade"
+                    >
+                      <Ionicons name="add" size={22} color={COLORS.white} />
+                    </Pressable>
+                  </View>
+                )}
+                {logMode !== 'grams' && consumeBase ? (
+                  <Text style={styles.portionHint}>
+                    {logMode === 'unit'
+                      ? `1 ${consumeBase.unitName} = ${formatNumBr(consumeBase.unitG, 0)}g. A quantidade multiplica essa medida.`
+                      : `${consumePortionHint}. A quantidade multiplica a porção.`}
+                    {previewLoggedMacros
+                      ? ` Total: ${formatNumBr(previewLoggedMacros.grams, 0)}g.`
+                      : ''}
+                  </Text>
+                ) : null}
 
                 {previewLoggedMacros && (
                   <View style={styles.previewCalcBox}>
@@ -3185,6 +3330,7 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     fontSize: 12,
     fontWeight: '700',
+    textAlign: 'center',
   },
   unitModeTextActive: {
     color: COLORS.black,
@@ -3214,6 +3360,29 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     textAlign: 'center',
     paddingVertical: 10,
+  },
+  qtyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  qtyRowInput: {
+    flex: 1,
+  },
+  qtyStepBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: RADIUS.md,
+    borderWidth: 1.5,
+    borderColor: COLORS.white,
+    backgroundColor: COLORS.bgSecondary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  portionHint: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    lineHeight: 17,
   },
   previewCalcBox: {
     backgroundColor: COLORS.bgSecondary,

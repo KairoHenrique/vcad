@@ -61,6 +61,7 @@ import {
 import { DraggableOrderList } from '../components/DraggableOrderList';
 import {
   applyOkokMetricPrefs,
+  DEFAULT_OKOK_METRIC_ORDER,
   DEFAULT_OKOK_METRIC_PREFS,
   loadOkokMetricPrefs,
   OkokMetricPrefs,
@@ -291,6 +292,7 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
   );
   const [metricsDragging, setMetricsDragging] = useState(false);
   const [organizeMode, setOrganizeMode] = useState(false);
+  const [metricOrderVersion, setMetricOrderVersion] = useState(0);
   const [draftMetricOrder, setDraftMetricOrder] = useState<string[]>([]);
   const [expandedMetricKey, setExpandedMetricKey] = useState<string | null>(
     null
@@ -865,6 +867,12 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
     setOrganizeMode(true);
   }, [organizeMode, draftMetricOrder, metricPrefs.order, showToast]);
 
+  const applyDefaultMetricOrder = useCallback(() => {
+    setDraftMetricOrder([...DEFAULT_OKOK_METRIC_ORDER]);
+    setMetricOrderVersion((version) => version + 1);
+    showToast('Ordem padrão', 'Toque em Pronto para salvar', 'info');
+  }, [showToast]);
+
   return (
     <View style={styles.container}>
       <ScrollView
@@ -1231,6 +1239,15 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
                 </Text>
               </Pressable>
               {organizeMode ? (
+                <Pressable
+                  style={styles.organizeMetricsBtn}
+                  onPress={applyDefaultMetricOrder}
+                >
+                  <Ionicons name="refresh" size={16} color={COLORS.white} />
+                  <Text style={styles.organizeMetricsBtnText}>Padrão</Text>
+                </Pressable>
+              ) : null}
+              {organizeMode ? (
                 <Text style={styles.metricReorderHint}>
                   Arraste os cards para mudar a ordem
                 </Text>
@@ -1239,6 +1256,7 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
 
             {organizeMode ? (
               <DraggableOrderList
+                key={metricOrderVersion}
                 items={metricDragItems}
                 itemHeight={METRIC_CARD_SLOT_H}
                 reorderEnabled
