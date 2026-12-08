@@ -2,7 +2,7 @@
   "expo": {
     "name": "Vcad",
     "slug": "vcad",
-    "version": "2.1.8",
+    "version": "2.1.9",
     "androidStatusBar": {
       "backgroundColor": "#000000",
       "barStyle": "light-content"
@@ -23,7 +23,7 @@
     },
     "android": {
       "package": "com.vcad.fitness",
-      "versionCode": 12,
+      "versionCode": 13,
       "softwareKeyboardLayoutMode": "resize",
       "backgroundColor": "#000000",
       "adaptiveIcon": {

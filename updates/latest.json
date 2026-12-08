@@ -1,10 +1,10 @@
 {
-  "version": "2.1.8",
-  "versionCode": 12,
+  "version": "2.1.9",
+  "versionCode": 13,
   "minVersionCode": 1,
-  "title": "Vcad 2.1.8",
-  "notes": "Organizar métricas com arraste direto, ícone de configuração, foto de progresso opcional na pesagem e pacote OFF BR offline.",
+  "title": "Vcad 2.1.9",
+  "notes": "Corrige crash ao arrastar métricas no modo Organizar.",
   "publishedAt": "2026-12-07",
-  "apkUrl": "https://github.com/KairoHenrique/vcad/releases/download/v2.1.8/Vcad.apk",
+  "apkUrl": "https://github.com/KairoHenrique/vcad/releases/download/v2.1.9/Vcad.apk",
   "force": false
 }

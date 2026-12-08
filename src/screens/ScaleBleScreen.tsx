@@ -291,6 +291,7 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
   );
   const [metricsDragging, setMetricsDragging] = useState(false);
   const [organizeMode, setOrganizeMode] = useState(false);
+  const [draftMetricOrder, setDraftMetricOrder] = useState<string[]>([]);
   const [expandedMetricKey, setExpandedMetricKey] = useState<string | null>(
     null
   );
@@ -811,29 +812,31 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
     return applyOkokMetricPrefs(okokReport.metrics, metricPrefs);
   }, [okokReport, metricPrefs]);
 
+  const organizeMetrics = useMemo(() => {
+    if (!okokReport) return [];
+    if (!organizeMode || draftMetricOrder.length === 0) {
+      return visibleOkokMetrics;
+    }
+    return applyOkokMetricPrefs(okokReport.metrics, {
+      order: draftMetricOrder,
+      hidden: [],
+    });
+  }, [okokReport, organizeMode, draftMetricOrder, visibleOkokMetrics]);
+
   const metricDragItems = useMemo(
     () =>
-      visibleOkokMetrics.map((m) => ({
+      organizeMetrics.map((m) => ({
         key: m.key,
         label: stripMetricTitleNumber(m.titulo),
       })),
-    [visibleOkokMetrics]
+    [organizeMetrics]
   );
 
   const metricByKey = useMemo(() => {
     const map = new Map<string, OkokMetricItem>();
-    for (const m of visibleOkokMetrics) map.set(m.key, m);
+    for (const m of organizeMetrics) map.set(m.key, m);
     return map;
-  }, [visibleOkokMetrics]);
-
-  const handleMetricOrderChange = useCallback(
-    async (nextKeys: string[]) => {
-      const next = { order: nextKeys, hidden: [] as string[] };
-      setMetricPrefs(next);
-      await saveOkokMetricPrefs(next);
-    },
-    []
-  );
+  }, [organizeMetrics]);
 
   const handleMetricPress = useCallback((key: string) => {
     if (organizeMode) return;
@@ -841,15 +844,26 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
   }, [organizeMode]);
 
   const toggleOrganizeMode = useCallback(() => {
-    setOrganizeMode((prev) => {
-      const next = !prev;
-      if (next) {
-        setExpandedMetricKey(null);
-        setMetricsDragging(false);
-      }
-      return next;
-    });
-  }, []);
+    if (organizeMode) {
+      // Sai do modo: persiste a ordem do rascunho
+      const next = {
+        order: draftMetricOrder.length
+          ? draftMetricOrder
+          : metricPrefs.order,
+        hidden: [] as string[],
+      };
+      setMetricPrefs(next);
+      void saveOkokMetricPrefs(next);
+      setOrganizeMode(false);
+      setMetricsDragging(false);
+      showToast('Ordem das métricas salva', undefined, 'success');
+      return;
+    }
+    setDraftMetricOrder([...metricPrefs.order]);
+    setExpandedMetricKey(null);
+    setMetricsDragging(false);
+    setOrganizeMode(true);
+  }, [organizeMode, draftMetricOrder, metricPrefs.order, showToast]);
 
   return (
     <View style={styles.container}>
@@ -1229,9 +1243,7 @@ export const ScaleBleScreen: React.FC<{ onDataChanged?: () => void }> = ({
                 itemHeight={METRIC_CARD_SLOT_H}
                 reorderEnabled
                 onDraggingChange={setMetricsDragging}
-                onOrderChange={(keys) => {
-                  void handleMetricOrderChange(keys);
-                }}
+                onOrderChange={setDraftMetricOrder}
                 renderItem={({ itemKey, dragging }) => {
                   const item = metricByKey.get(itemKey);
                   if (!item) return null;

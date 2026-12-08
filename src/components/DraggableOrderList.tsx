@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+} from 'react-native-gesture-handler';
 import Animated, {
   SharedValue,
   runOnJS,
@@ -11,7 +15,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 
-const SPRING = { duration: 320, dampingRatio: 0.86 } as const;
+const SPRING = { damping: 20, stiffness: 220 } as const;
 
 export type DraggableOrderItem = {
   key: string;
@@ -34,44 +38,22 @@ type Props = {
   renderItem: (args: RenderArgs) => React.ReactNode;
 };
 
-function buildPositions(keys: string[]): Record<string, number> {
-  const next: Record<string, number> = {};
-  keys.forEach((key, index) => {
-    next[key] = index;
-  });
-  return next;
-}
-
-function orderFromPositions(positions: Record<string, number>): string[] {
-  return Object.keys(positions).sort(
-    (a, b) => (positions[a] ?? 0) - (positions[b] ?? 0)
-  );
-}
-
-/** Empurra os outros itens (estilo home screen). */
-function shiftPositions(
-  positions: Record<string, number>,
-  itemKey: string,
-  to: number
-): Record<string, number> {
-  const from = positions[itemKey];
-  if (from == null || from === to) return positions;
-
-  const next: Record<string, number> = { ...positions };
-  if (to > from) {
-    for (const key of Object.keys(next)) {
-      const slot = next[key];
-      if (key === itemKey) continue;
-      if (slot > from && slot <= to) next[key] = slot - 1;
-    }
-  } else {
-    for (const key of Object.keys(next)) {
-      const slot = next[key];
-      if (key === itemKey) continue;
-      if (slot >= to && slot < from) next[key] = slot + 1;
-    }
+function indexOfKey(order: string[], key: string): number {
+  'worklet';
+  for (let i = 0; i < order.length; i++) {
+    if (order[i] === key) return i;
   }
-  next[itemKey] = to;
+  return -1;
+}
+
+function moveKey(order: string[], key: string, to: number): string[] {
+  'worklet';
+  const from = indexOfKey(order, key);
+  if (from < 0 || from === to) return order;
+  const next = order.slice();
+  next.splice(from, 1);
+  const clamped = Math.max(0, Math.min(next.length, to));
+  next.splice(clamped, 0, key);
   return next;
 }
 
@@ -80,7 +62,7 @@ function DraggableRow({
   label,
   count,
   itemHeight,
-  positions,
+  order,
   reorderEnabled,
   onCommit,
   onDraggingChange,
@@ -90,7 +72,7 @@ function DraggableRow({
   label: string;
   count: number;
   itemHeight: number;
-  positions: SharedValue<Record<string, number>>;
+  order: SharedValue<string[]>;
   reorderEnabled: boolean;
   onCommit: (nextKeys: string[]) => void;
   onDraggingChange?: (dragging: boolean) => void;
@@ -98,110 +80,102 @@ function DraggableRow({
 }) {
   const lifted = useSharedValue(0);
   const scale = useSharedValue(1);
-  const top = useSharedValue((positions.value[itemKey] ?? 0) * itemHeight);
+  const initialIndex = indexOfKey(order.value, itemKey);
+  const top = useSharedValue(Math.max(0, initialIndex) * itemHeight);
   const startTop = useSharedValue(0);
-  const dragUi = useSharedValue(0);
   const [dragging, setDraggingLocal] = useState(false);
 
   useAnimatedReaction(
-    () => positions.value[itemKey],
+    () => indexOfKey(order.value, itemKey),
     (slot, prev) => {
-      if (slot == null) return;
+      if (slot < 0) return;
       if (slot !== prev && lifted.value === 0) {
         top.value = withSpring(slot * itemHeight, SPRING);
       }
     }
   );
 
-  useAnimatedReaction(
-    () => dragUi.value,
-    (v, prev) => {
-      if (v !== prev) runOnJS(setDraggingLocal)(v === 1);
-    }
-  );
-
   const bumpHaptic = useCallback(() => {
-    void Haptics.selectionAsync();
+    void Haptics.selectionAsync().catch(() => undefined);
   }, []);
 
   const startHaptic = useCallback(() => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
+      () => undefined
+    );
   }, []);
 
   const setDragging = useCallback(
     (active: boolean) => {
+      setDraggingLocal(active);
       onDraggingChange?.(active);
     },
     [onDraggingChange]
   );
 
-  const pan = useMemo(() => {
-    const g = Gesture.Pan()
-      .enabled(reorderEnabled)
-      .maxPointers(1)
-      .activeOffsetY([-6, 6])
-      .failOffsetX([-24, 24])
-      .onStart(() => {
-        'worklet';
-        lifted.value = 1;
-        dragUi.value = 1;
-        scale.value = withSpring(1.03, SPRING);
-        startTop.value = top.value;
-        runOnJS(startHaptic)();
-        runOnJS(setDragging)(true);
-      })
-      .onUpdate((e) => {
-        'worklet';
-        const maxTop = Math.max(0, (count - 1) * itemHeight);
-        const nextTop = Math.min(
-          Math.max(startTop.value + e.translationY, -itemHeight * 0.12),
-          maxTop + itemHeight * 0.12
-        );
-        top.value = nextTop;
+  const pan = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(reorderEnabled)
+        .maxPointers(1)
+        .activeOffsetY([-8, 8])
+        .failOffsetX([-28, 28])
+        .onStart(() => {
+          'worklet';
+          lifted.value = 1;
+          scale.value = withSpring(1.03, SPRING);
+          startTop.value = top.value;
+          runOnJS(startHaptic)();
+          runOnJS(setDragging)(true);
+        })
+        .onUpdate((e) => {
+          'worklet';
+          const maxTop = Math.max(0, (count - 1) * itemHeight);
+          const nextTop = Math.min(
+            Math.max(startTop.value + e.translationY, 0),
+            maxTop
+          );
+          top.value = nextTop;
 
-        const from = positions.value[itemKey] ?? 0;
-        const to = Math.min(
-          Math.max(Math.round(nextTop / itemHeight), 0),
-          count - 1
-        );
-        if (to === from) return;
+          const from = indexOfKey(order.value, itemKey);
+          const to = Math.min(
+            Math.max(Math.round(nextTop / itemHeight), 0),
+            count - 1
+          );
+          if (from < 0 || to === from) return;
 
-        positions.value = shiftPositions(positions.value, itemKey, to);
-        runOnJS(bumpHaptic)();
-      })
-      .onFinalize(() => {
-        'worklet';
-        lifted.value = 0;
-        dragUi.value = 0;
-        scale.value = withSpring(1, SPRING);
-        const slot = positions.value[itemKey] ?? 0;
-        top.value = withSpring(slot * itemHeight, SPRING);
-        runOnJS(setDragging)(false);
-        runOnJS(onCommit)(orderFromPositions(positions.value));
-      });
-    return g;
-  }, [
-    bumpHaptic,
-    count,
-    itemHeight,
-    itemKey,
-    onCommit,
-    positions,
-    reorderEnabled,
-    setDragging,
-    startHaptic,
-  ]);
+          order.value = moveKey(order.value, itemKey, to);
+          runOnJS(bumpHaptic)();
+        })
+        .onFinalize(() => {
+          'worklet';
+          lifted.value = 0;
+          scale.value = withSpring(1, SPRING);
+          const slot = indexOfKey(order.value, itemKey);
+          top.value = withSpring(Math.max(0, slot) * itemHeight, SPRING);
+          const snapshot = order.value.slice();
+          runOnJS(setDragging)(false);
+          runOnJS(onCommit)(snapshot);
+        }),
+    [
+      bumpHaptic,
+      count,
+      itemHeight,
+      itemKey,
+      onCommit,
+      order,
+      reorderEnabled,
+      setDragging,
+      startHaptic,
+    ]
+  );
 
   const style = useAnimatedStyle(() => ({
     top: top.value,
-    zIndex: lifted.value === 1 ? 30 : 1,
-    elevation: lifted.value === 1 ? 10 : 0,
-    opacity: lifted.value === 1 ? 0.96 : 1,
+    zIndex: lifted.value === 1 ? 40 : 1,
+    elevation: lifted.value === 1 ? 12 : 0,
+    opacity: lifted.value === 1 ? 0.98 : 1,
     transform: [{ scale: scale.value }],
-    shadowColor: '#000',
-    shadowOpacity: lifted.value === 1 ? 0.45 : 0,
-    shadowRadius: lifted.value === 1 ? 12 : 0,
-    shadowOffset: { width: 0, height: 6 },
   }));
 
   return (
@@ -231,11 +205,19 @@ export function DraggableOrderList({
     return map;
   }, [items]);
 
-  const positions = useSharedValue(buildPositions(keys));
+  const order = useSharedValue<string[]>([...keys]);
+  /** Só reinicia se entrar/sair itens — não quando o pai só ecoa a nova ordem. */
+  const membershipSig = useMemo(() => [...keys].sort().join('|'), [keys]);
 
   useEffect(() => {
-    positions.value = buildPositions(keys);
-  }, [keys, positions]);
+    const current = order.value;
+    const sameMembership =
+      current.length === keys.length &&
+      [...current].sort().join('|') === membershipSig;
+    if (!sameMembership) {
+      order.value = [...keys];
+    }
+  }, [membershipSig, keys, order]);
 
   const handleCommit = useCallback(
     (nextKeys: string[]) => {
@@ -245,7 +227,9 @@ export function DraggableOrderList({
   );
 
   return (
-    <View style={{ height: Math.max(keys.length, 1) * itemHeight }}>
+    <GestureHandlerRootView
+      style={{ height: Math.max(keys.length, 1) * itemHeight }}
+    >
       {keys.map((key) => (
         <DraggableRow
           key={key}
@@ -253,14 +237,14 @@ export function DraggableOrderList({
           label={labelByKey[key] || key}
           count={keys.length}
           itemHeight={itemHeight}
-          positions={positions}
+          order={order}
           reorderEnabled={reorderEnabled}
           onCommit={handleCommit}
           onDraggingChange={onDraggingChange}
           renderItem={renderItem}
         />
       ))}
-    </View>
+    </GestureHandlerRootView>
   );
 }
 
