@@ -19,7 +19,14 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.vcad.fitness",
-      "buildNumber": "2"
+      "buildNumber": "16",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSCameraUsageDescription": "O Vcad usa a câmera para escanear códigos, ler rótulos e tirar fotos de progresso.",
+        "NSPhotoLibraryUsageDescription": "O Vcad acessa suas fotos para rótulos, pratos e fotos de progresso.",
+        "NSPhotoLibraryAddUsageDescription": "O Vcad salva fotos de progresso e anexos no rolo da câmera quando você pedir.",
+        "NSBluetoothAlwaysUsageDescription": "O Vcad usa Bluetooth para ler a balança de bioimpedância OKOK."
+      }
     },
     "android": {
       "package": "com.vcad.fitness",
@@ -53,7 +60,11 @@
         "android.permission.health.READ_SLEEP",
         "android.permission.health.READ_WEIGHT",
         "android.permission.health.READ_BODY_FAT",
-        "android.permission.health.READ_LEAN_BODY_MASS"
+        "android.permission.health.READ_LEAN_BODY_MASS",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
       ]
     },
     "web": {
@@ -86,6 +97,9 @@
             "minSdkVersion": 26,
             "compileSdkVersion": 37,
             "targetSdkVersion": 35
+          },
+          "ios": {
+            "deploymentTarget": "16.4"
           }
         }
       ],
@@ -94,7 +108,8 @@
         "react-native-ble-plx",
         {
           "isBackgroundEnabled": false,
-          "neverForLocation": false
+          "neverForLocation": false,
+          "bluetoothAlwaysPermission": "O Vcad usa Bluetooth para ler a balança de bioimpedância OKOK."
         }
       ],
       "./plugins/withVcadAndroidNative",
@@ -108,6 +123,12 @@
           "sounds": []
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "43045b7b-a988-4681-9f54-b569bea7091a"
+      }
+    },
+    "owner": "kairohfm"
   }
 }
