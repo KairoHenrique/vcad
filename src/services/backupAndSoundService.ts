@@ -12,6 +12,7 @@ import {
 } from '../database/db';
 import { VcadBackupPayload } from '../types/models';
 import { getTodayIso } from '../utils/format';
+import { isAppSoundEnabled } from './soundPreferencesService';
 
 /**
  * Gera um arquivo WAV PCM 16-bit mono sintético (triplo bipe de cronômetro em 880Hz/1174Hz)
@@ -84,6 +85,9 @@ export async function triggerRestTimerAlarm(): Promise<void> {
     Vibration.vibrate([0, 320, 140, 320, 140, 460]);
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   } catch {}
+
+  const soundEnabled = await isAppSoundEnabled();
+  if (!soundEnabled) return;
 
   try {
     await setAudioModeAsync({

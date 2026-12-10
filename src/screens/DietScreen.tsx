@@ -14,7 +14,7 @@ import {
   KeyboardAwareScrollView,
 } from 'react-native-keyboard-controller';
 import { COLORS, RADIUS, SPACING } from '../theme/colors';
-import { textMatchesQuery } from '../utils/searchText';
+import { scoreTextMatch, textMatchesQuery } from '../utils/searchText';
 import {
   DiaryEntry,
   FoodItem,
@@ -890,13 +890,18 @@ export const DietScreen: React.FC<{ onDataChanged?: () => void }> = ({
   const filteredBankFoods = useMemo(() => {
     const q = foodBankSearch.trim();
     if (!q) return foods;
-    return foods.filter(
-      (f) =>
-        textMatchesQuery(f.nome, q) ||
-        textMatchesQuery(f.categoria, q) ||
-        textMatchesQuery(f.marca || '', q) ||
-        textMatchesQuery(f.barcode || '', q)
-    );
+    return foods
+      .map((f) => {
+        const nameScore = scoreTextMatch(f.nome, q);
+        const brandScore = f.marca ? scoreTextMatch(f.marca, q) * 0.85 : 0;
+        const catScore = scoreTextMatch(f.categoria, q) * 0.6;
+        const barScore = f.barcode ? scoreTextMatch(f.barcode, q) : 0;
+        const score = Math.max(nameScore, brandScore, catScore, barScore);
+        return { f, score };
+      })
+      .filter((item) => item.score > 0)
+      .sort((a, b) => b.score - a.score || a.f.nome.localeCompare(b.f.nome))
+      .map((item) => item.f);
   }, [foods, foodBankSearch]);
 
   useEffect(() => {
@@ -2056,8 +2061,16 @@ export const DietScreen: React.FC<{ onDataChanged?: () => void }> = ({
                 >
                   {launchSourceTab === 'foods'
                     ? foods
-                        .filter((f) => textMatchesQuery(f.nome, launchSearch))
-                        .map((fd) => (
+                        .map((f) => ({
+                          f,
+                          score: Math.max(
+                            scoreTextMatch(f.nome, launchSearch),
+                            f.marca ? scoreTextMatch(f.marca, launchSearch) * 0.85 : 0
+                          ),
+                        }))
+                        .filter((item) => item.score > 0)
+                        .sort((a, b) => b.score - a.score || a.f.nome.localeCompare(b.f.nome))
+                        .map(({ f: fd }) => (
                           <Pressable
                             key={fd.id}
                             style={styles.pickerRow}
@@ -2325,8 +2338,16 @@ export const DietScreen: React.FC<{ onDataChanged?: () => void }> = ({
               keyboardShouldPersistTaps="handled"
             >
               {foods
-                .filter((f) => textMatchesQuery(f.nome, ingSearch))
-                .map((fd) => (
+                .map((f) => ({
+                  f,
+                  score: Math.max(
+                    scoreTextMatch(f.nome, ingSearch),
+                    f.marca ? scoreTextMatch(f.marca, ingSearch) * 0.85 : 0
+                  ),
+                }))
+                .filter((item) => item.score > 0)
+                .sort((a, b) => b.score - a.score || a.f.nome.localeCompare(b.f.nome))
+                .map(({ f: fd }) => (
                   <Pressable
                     key={fd.id}
                     style={styles.pickerRow}

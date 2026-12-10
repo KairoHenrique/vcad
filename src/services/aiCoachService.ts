@@ -6,6 +6,7 @@ import {
   AiProviderId,
   AiSuggestedMeal,
   AiSuggestedMealItem,
+  AiSuggestedRecipe,
   AiSuggestedSessionExercise,
   AiSuggestedSessionSet,
   AiSuggestedWorkoutPlan,
@@ -117,6 +118,20 @@ REGRAS OBRIGATÓRIAS:
 }
 \`\`\`
 - Ficha futura (montar treino para depois) usa \`\`\`vcad_plan\`\`\`. Treino já realizado usa \`\`\`vcad_session\`\`\`. Não misture.
+3c. RECEITAS FIT / PERSONALIZADAS:
+- SEMPRE QUE O USUÁRIO PEDIR PARA MONTAR, CRIAR OU SUGERIR UMA RECEITA (ex: panqueca proteica, bolo fit, smoothie, overnight oats, almoço/jantar com modo de preparo), explique a receita de forma clara no texto e INCLUA AO FINAL DA RESPOSTA um bloco \`\`\`vcad_recipe ... \`\`\` para habilitar o botão "Salvar em Receitas":
+\`\`\`vcad_recipe
+{
+  "nome": "Panqueca Proteica de Banana",
+  "rendimentoPorcoes": 2,
+  "preparoNotas": "Bata tudo no liquidificador e doure em frigideira antiaderente por 2 min cada lado.",
+  "ingredientes": [
+    { "nome": "Banana prata", "gramas": 100, "kcal": 98, "proteina": 1.3, "carbo": 26, "gordura": 0.1 },
+    { "nome": "Ovo inteiro", "gramas": 100, "kcal": 143, "proteina": 12.6, "carbo": 0.7, "gordura": 9.5 },
+    { "nome": "Aveia em flocos", "gramas": 40, "kcal": 155, "proteina": 5.6, "carbo": 26.6, "gordura": 2.8 }
+  ]
+}
+\`\`\`
 4. SEMPRE QUE O USUÁRIO PEDIR PARA MONTAR, CRIAR OU AJUSTAR UMA FICHA DE TREINO (ou divisão ABC / Upper-Lower / Calistenia), explique brevemente a estratégia no texto e INCLUA AO FINAL DA RESPOSTA um bloco JSON cercado por \`\`\`vcad_plan ... \`\`\` seguindo EXATAMENTE este formato para habilitar o botão "Salvar ficha":
 
 \`\`\`vcad_plan
@@ -503,13 +518,58 @@ function normalizeCandidateSession(obj: any): AiSuggestedWorkoutSession | null {
   };
 }
 
+function normalizeCandidateRecipe(raw: any): AiSuggestedRecipe | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const rawIngs = Array.isArray(raw.ingredientes) ? raw.ingredientes : [];
+  if (rawIngs.length === 0) return null;
+  const ingredientes = rawIngs
+    .map((ing: any) => ({
+      nome: String(ing?.nome || ing?.alimento || 'Ingrediente').trim(),
+      gramas: Math.max(1, Number(ing?.gramas) || 100),
+      kcal: Math.max(0, Number(ing?.kcal) || 0),
+      proteina: Math.max(0, Number(ing?.proteina) || 0),
+      carbo: Math.max(0, Number(ing?.carbo) || 0),
+      gordura: Math.max(0, Number(ing?.gordura) || 0),
+    }))
+    .filter((ing: any) => ing.nome.length > 0);
+  if (ingredientes.length === 0) return null;
+  return {
+    nome: String(raw.nome || 'Receita Coach IA').trim(),
+    rendimentoPorcoes: Math.max(1, Math.round(Number(raw.rendimentoPorcoes) || 1)),
+    preparoNotas: String(raw.preparoNotas || raw.preparo || '').trim(),
+    ingredientes,
+  };
+}
+
 function tryConsumeStructuredPayload(
   parsed: any,
   plans: AiSuggestedWorkoutPlan[],
   meals: AiSuggestedMeal[],
-  sessions: AiSuggestedWorkoutSession[]
+  sessions: AiSuggestedWorkoutSession[],
+  recipes: AiSuggestedRecipe[]
 ): boolean {
   if (!parsed) return false;
+
+  if (
+    parsed?.ingredientes ||
+    parsed?.receitas ||
+    (Array.isArray(parsed) && parsed[0]?.ingredientes)
+  ) {
+    const list = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.receitas)
+      ? parsed.receitas
+      : [parsed];
+    let added = 0;
+    for (const item of list) {
+      const norm = normalizeCandidateRecipe(item);
+      if (norm) {
+        recipes.push(norm);
+        added++;
+      }
+    }
+    return added > 0;
+  }
 
   if (
     parsed?.itens ||
@@ -653,7 +713,8 @@ function stripBareStructuredJson(
   text: string,
   plans: AiSuggestedWorkoutPlan[],
   meals: AiSuggestedMeal[],
-  sessions: AiSuggestedWorkoutSession[]
+  sessions: AiSuggestedWorkoutSession[],
+  recipes: AiSuggestedRecipe[]
 ): string {
   let out = text;
   const candidates: { start: number; end: number }[] = [];
@@ -694,7 +755,8 @@ function stripBareStructuredJson(
         parsed,
         plans,
         meals,
-        sessions
+        sessions,
+        recipes
       );
       if (consumed || looksLikeAppJsonDump(parsed) || typeof parsed === 'object') {
         out = `${out.slice(0, start)}${out.slice(end)}`;
@@ -715,18 +777,30 @@ export function parseAiResponseContent(rawText: string): {
   plans: AiSuggestedWorkoutPlan[];
   meals: AiSuggestedMeal[];
   sessions: AiSuggestedWorkoutSession[];
+  recipes: AiSuggestedRecipe[];
 } {
   const plans: AiSuggestedWorkoutPlan[] = [];
   const meals: AiSuggestedMeal[] = [];
   const sessions: AiSuggestedWorkoutSession[] = [];
+  const recipes: AiSuggestedRecipe[] = [];
 
   let cleanText = rawText
     // Fecha fence incompleto no fim (modelo corta a resposta)
-    .replace(/```(?:vcad_meal|vcad_plan|vcad_session|json)?\s*$/i, '')
+    .replace(/```(?:vcad_meal|vcad_plan|vcad_session|vcad_recipe|json)?\s*$/i, '')
+    .replace(/```vcad_recipe\s*([\s\S]*?)```/gi, (_fullMatch, jsonInner) => {
+      try {
+        const parsed = JSON.parse(jsonInner.trim());
+        return tryConsumeStructuredPayload(parsed, plans, meals, sessions, recipes)
+          ? ''
+          : '';
+      } catch {
+        return '';
+      }
+    })
     .replace(/```vcad_meal\s*([\s\S]*?)```/gi, (_fullMatch, jsonInner) => {
       try {
         const parsed = JSON.parse(jsonInner.trim());
-        return tryConsumeStructuredPayload(parsed, plans, meals, sessions)
+        return tryConsumeStructuredPayload(parsed, plans, meals, sessions, recipes)
           ? ''
           : '';
       } catch {
@@ -736,7 +810,7 @@ export function parseAiResponseContent(rawText: string): {
     .replace(/```vcad_session\s*([\s\S]*?)```/gi, (_fullMatch, jsonInner) => {
       try {
         const parsed = JSON.parse(jsonInner.trim());
-        return tryConsumeStructuredPayload(parsed, plans, meals, sessions)
+        return tryConsumeStructuredPayload(parsed, plans, meals, sessions, recipes)
           ? ''
           : '';
       } catch {
@@ -746,7 +820,7 @@ export function parseAiResponseContent(rawText: string): {
     .replace(/```(?:vcad_plan|json)\s*([\s\S]*?)```/gi, (_fullMatch, jsonInner) => {
       try {
         const parsed = JSON.parse(jsonInner.trim());
-        return tryConsumeStructuredPayload(parsed, plans, meals, sessions)
+        return tryConsumeStructuredPayload(parsed, plans, meals, sessions, recipes)
           ? ''
           : '';
       } catch {
@@ -759,7 +833,7 @@ export function parseAiResponseContent(rawText: string): {
       if (!trimmed) return '';
       try {
         const parsed = JSON.parse(trimmed);
-        if (tryConsumeStructuredPayload(parsed, plans, meals, sessions)) return '';
+        if (tryConsumeStructuredPayload(parsed, plans, meals, sessions, recipes)) return '';
         // JSON genérico não deve aparecer na bolha
         if (typeof parsed === 'object') return '';
       } catch {
@@ -769,13 +843,15 @@ export function parseAiResponseContent(rawText: string): {
       return '';
     });
 
-  cleanText = stripBareStructuredJson(cleanText, plans, meals, sessions)
+  cleanText = stripBareStructuredJson(cleanText, plans, meals, sessions, recipes)
     .replace(/\n{3,}/g, '\n\n')
     .replace(/[ \t]+\n/g, '\n')
     .trim();
 
   const fallback =
-    sessions.length > 0
+    recipes.length > 0
+      ? 'Receita pronta abaixo para salvar em Receitas:'
+      : sessions.length > 0
       ? 'Treino pronto abaixo para registrar no Histórico:'
       : meals.length > 0
         ? 'Refeição pronta abaixo para salvar no Diário:'
@@ -788,6 +864,7 @@ export function parseAiResponseContent(rawText: string): {
     plans,
     meals,
     sessions,
+    recipes,
   };
 }
 
@@ -928,6 +1005,7 @@ async function sendGeminiWithModelFallback(params: {
   plans: AiSuggestedWorkoutPlan[];
   meals: AiSuggestedMeal[];
   sessions: AiSuggestedWorkoutSession[];
+  recipes: AiSuggestedRecipe[];
 }> {
   let available: string[] = [];
   try {
@@ -988,6 +1066,7 @@ export async function sendCoachChatCompletion(params: {
   plans: AiSuggestedWorkoutPlan[];
   meals: AiSuggestedMeal[];
   sessions: AiSuggestedWorkoutSession[];
+  recipes: AiSuggestedRecipe[];
 }> {
   const key = sanitizeApiKey(params.apiKey);
   if (!key) {
@@ -996,7 +1075,27 @@ export async function sendCoachChatCompletion(params: {
     );
   }
 
-  let systemInstruction = VCAD_COACH_SYSTEM_PROMPT;
+  const now = new Date();
+  const hour = now.getHours();
+  const periodo =
+    hour >= 5 && hour < 12
+      ? 'manhã'
+      : hour >= 12 && hour < 18
+        ? 'tarde'
+        : hour >= 18
+          ? 'noite'
+          : 'madrugada';
+  const horaAtual = `${String(hour).padStart(2, '0')}:${String(
+    now.getMinutes()
+  ).padStart(2, '0')}`;
+  const dataHoje = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+    2,
+    '0'
+  )}-${String(now.getDate()).padStart(2, '0')}`;
+
+  let systemInstruction =
+    VCAD_COACH_SYSTEM_PROMPT +
+    `\n\nDATA E HORÁRIO ATUAL DO USUÁRIO: ${dataHoje} às ${horaAtual} (${periodo}). Use isso para saber se é manhã, tarde, noite ou madrugada e contextualizar refeições e treinos do dia.`;
   if (params.settings.sendUserContext) {
     const snapshot = await buildLightweightAiUserContext();
     systemInstruction += `\n\nDADOS ATUAIS DO USUÁRIO NO VCAD (JSON SQLite Local):\n${JSON.stringify(

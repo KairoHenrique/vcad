@@ -447,6 +447,23 @@ export interface AiSuggestedWorkoutSession {
   exercicios: AiSuggestedSessionExercise[];
 }
 
+export interface AiSuggestedRecipeIngredient {
+  nome: string;
+  gramas: number;
+  kcal: number;
+  proteina: number;
+  carbo: number;
+  gordura: number;
+}
+
+/** Receita sugerida pelo Coach IA pronta para 1 toque na aba Receitas. */
+export interface AiSuggestedRecipe {
+  nome: string;
+  rendimentoPorcoes: number;
+  preparoNotas: string;
+  ingredientes: AiSuggestedRecipeIngredient[];
+}
+
 export interface AiConversation {
   id: string;
   titulo: string;
@@ -465,6 +482,8 @@ export interface AiChatMessage {
   savedMealIndexes: number[];
   suggestedSessions: AiSuggestedWorkoutSession[];
   savedSessionIndexes: number[];
+  suggestedRecipes: AiSuggestedRecipe[];
+  savedRecipeIndexes: number[];
   criadoEm: string;
 }
 

@@ -3,6 +3,7 @@ import {
   AiChatMessage,
   AiConversation,
   AiSuggestedMeal,
+  AiSuggestedRecipe,
   AiSuggestedWorkoutPlan,
   AiSuggestedWorkoutSession,
   BioimpedanceRecord,
@@ -2614,11 +2615,13 @@ function encodeAiMessagePayload(params: {
   plans: AiSuggestedWorkoutPlan[];
   meals: AiSuggestedMeal[];
   sessions: AiSuggestedWorkoutSession[];
+  recipes: AiSuggestedRecipe[];
 }): string {
   return JSON.stringify({
     plans: params.plans,
     meals: params.meals,
     sessions: params.sessions,
+    recipes: params.recipes,
   });
 }
 
@@ -2626,19 +2629,21 @@ function decodeAiMessagePayload(raw: string): {
   plans: AiSuggestedWorkoutPlan[];
   meals: AiSuggestedMeal[];
   sessions: AiSuggestedWorkoutSession[];
+  recipes: AiSuggestedRecipe[];
 } {
   try {
     const parsed = JSON.parse(raw || '[]');
     if (Array.isArray(parsed)) {
-      return { plans: parsed, meals: [], sessions: [] };
+      return { plans: parsed, meals: [], sessions: [], recipes: [] };
     }
     return {
       plans: Array.isArray(parsed?.plans) ? parsed.plans : [],
       meals: Array.isArray(parsed?.meals) ? parsed.meals : [],
       sessions: Array.isArray(parsed?.sessions) ? parsed.sessions : [],
+      recipes: Array.isArray(parsed?.recipes) ? parsed.recipes : [],
     };
   } catch {
-    return { plans: [], meals: [], sessions: [] };
+    return { plans: [], meals: [], sessions: [], recipes: [] };
   }
 }
 
@@ -2646,11 +2651,13 @@ function encodeAiSavedIndexes(params: {
   plans: number[];
   meals: number[];
   sessions: number[];
+  recipes: number[];
 }): string {
   return JSON.stringify({
     plans: params.plans,
     meals: params.meals,
     sessions: params.sessions,
+    recipes: params.recipes,
   });
 }
 
@@ -2658,19 +2665,21 @@ function decodeAiSavedIndexes(raw: string): {
   plans: number[];
   meals: number[];
   sessions: number[];
+  recipes: number[];
 } {
   try {
     const parsed = JSON.parse(raw || '[]');
     if (Array.isArray(parsed)) {
-      return { plans: parsed, meals: [], sessions: [] };
+      return { plans: parsed, meals: [], sessions: [], recipes: [] };
     }
     return {
       plans: Array.isArray(parsed?.plans) ? parsed.plans : [],
       meals: Array.isArray(parsed?.meals) ? parsed.meals : [],
       sessions: Array.isArray(parsed?.sessions) ? parsed.sessions : [],
+      recipes: Array.isArray(parsed?.recipes) ? parsed.recipes : [],
     };
   } catch {
-    return { plans: [], meals: [], sessions: [] };
+    return { plans: [], meals: [], sessions: [], recipes: [] };
   }
 }
 
@@ -2694,6 +2703,8 @@ export async function getAiMessages(conversationId: string): Promise<AiChatMessa
       savedMealIndexes: saved.meals,
       suggestedSessions: payload.sessions,
       savedSessionIndexes: saved.sessions,
+      suggestedRecipes: payload.recipes,
+      savedRecipeIndexes: saved.recipes,
       criadoEm: r.criado_em,
     };
   });
@@ -2706,6 +2717,7 @@ export async function addAiMessage(params: {
   suggestedPlans?: AiSuggestedWorkoutPlan[];
   suggestedMeals?: AiSuggestedMeal[];
   suggestedSessions?: AiSuggestedWorkoutSession[];
+  suggestedRecipes?: AiSuggestedRecipe[];
   updateTitleWith?: string;
 }): Promise<AiChatMessage> {
   const db = await getDb();
@@ -2714,6 +2726,7 @@ export async function addAiMessage(params: {
   const plans = params.suggestedPlans || [];
   const meals = params.suggestedMeals || [];
   const sessions = params.suggestedSessions || [];
+  const recipes = params.suggestedRecipes || [];
 
   await db.runAsync(
     `INSERT INTO ai_messages (
@@ -2724,8 +2737,8 @@ export async function addAiMessage(params: {
       params.conversationId,
       params.role,
       params.content,
-      encodeAiMessagePayload({ plans, meals, sessions }),
-      encodeAiSavedIndexes({ plans: [], meals: [], sessions: [] }),
+      encodeAiMessagePayload({ plans, meals, sessions, recipes }),
+      encodeAiSavedIndexes({ plans: [], meals: [], sessions: [], recipes: [] }),
       now,
     ]
   );
@@ -2754,6 +2767,8 @@ export async function addAiMessage(params: {
     savedMealIndexes: [],
     suggestedSessions: sessions,
     savedSessionIndexes: [],
+    suggestedRecipes: recipes,
+    savedRecipeIndexes: [],
     criadoEm: now,
   };
 }
@@ -2813,6 +2828,119 @@ export async function markAiSessionSavedInMessage(
     'UPDATE ai_messages SET saved_indexes_json = ? WHERE id = ?',
     [encodeAiSavedIndexes(saved), messageId]
   );
+}
+
+export async function markAiRecipeSavedInMessage(
+  messageId: string,
+  recipeIndex: number
+): Promise<void> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ saved_indexes_json: string }>(
+    'SELECT saved_indexes_json FROM ai_messages WHERE id = ?',
+    [messageId]
+  );
+  const saved = decodeAiSavedIndexes(row?.saved_indexes_json || '[]');
+  if (!saved.recipes.includes(recipeIndex)) {
+    saved.recipes.push(recipeIndex);
+  }
+  await db.runAsync(
+    'UPDATE ai_messages SET saved_indexes_json = ? WHERE id = ?',
+    [encodeAiSavedIndexes(saved), messageId]
+  );
+}
+
+export async function saveAiSuggestedRecipe(
+  recipe: AiSuggestedRecipe
+): Promise<Recipe> {
+  const db = await getDb();
+  const recipeId = generateId('rec');
+  const nowIso = new Date().toISOString();
+  const porcoes = Math.max(1, Math.round(recipe.rendimentoPorcoes || 1));
+
+  let pesoTotalG = 0;
+  let kcalTotal = 0;
+  let proteinaTotal = 0;
+  let carboTotal = 0;
+  let gorduraTotal = 0;
+
+  const computedIngredients: RecipeIngredient[] = [];
+  for (const ing of recipe.ingredientes || []) {
+    const gramas = Math.max(1, Number(ing.gramas) || 100);
+    const kcal = Math.max(0, Number(ing.kcal) || 0);
+    const proteina = Math.max(0, Number(ing.proteina) || 0);
+    const carbo = Math.max(0, Number(ing.carbo) || 0);
+    const gordura = Math.max(0, Number(ing.gordura) || 0);
+
+    pesoTotalG += gramas;
+    kcalTotal += kcal;
+    proteinaTotal += proteina;
+    carboTotal += carbo;
+    gorduraTotal += gordura;
+
+    computedIngredients.push({
+      id: generateId('ri'),
+      recipeId,
+      foodId: 'ai_recipe_item',
+      nomeAlimento: (ing.nome || 'Ingrediente').trim(),
+      gramas: Number(gramas.toFixed(1)),
+      kcal: Number(kcal.toFixed(1)),
+      proteina: Number(proteina.toFixed(1)),
+      carbo: Number(carbo.toFixed(1)),
+      gordura: Number(gordura.toFixed(1)),
+    });
+  }
+
+  await db.runAsync(
+    `INSERT OR REPLACE INTO recipes (
+      id, nome, rendimento_porcoes, preparo_notas,
+      peso_total_g, kcal_total, proteina_total, carbo_total, gordura_total, criado_em
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      recipeId,
+      (recipe.nome || 'Receita Coach IA').trim(),
+      porcoes,
+      (recipe.preparoNotas || '').trim(),
+      Number(pesoTotalG.toFixed(1)),
+      Number(kcalTotal.toFixed(1)),
+      Number(proteinaTotal.toFixed(1)),
+      Number(carboTotal.toFixed(1)),
+      Number(gorduraTotal.toFixed(1)),
+      nowIso,
+    ]
+  );
+
+  for (const ci of computedIngredients) {
+    await db.runAsync(
+      `INSERT INTO recipe_ingredients (
+        id, recipe_id, food_id, nome_alimento, gramas, kcal, proteina, carbo, gordura
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        ci.id,
+        recipeId,
+        ci.foodId,
+        ci.nomeAlimento,
+        ci.gramas,
+        ci.kcal,
+        ci.proteina,
+        ci.carbo,
+        ci.gordura,
+      ]
+    );
+  }
+
+  return {
+    id: recipeId,
+    nome: (recipe.nome || 'Receita Coach IA').trim(),
+    rendimentoPorcoes: porcoes,
+    preparoNotas: (recipe.preparoNotas || '').trim(),
+    pesoTotalG: Number(pesoTotalG.toFixed(1)),
+    kcalTotal: Number(kcalTotal.toFixed(1)),
+    proteinaTotal: Number(proteinaTotal.toFixed(1)),
+    carboTotal: Number(carboTotal.toFixed(1)),
+    gorduraTotal: Number(gorduraTotal.toFixed(1)),
+    criadoEm: nowIso,
+    ingredientes: computedIngredients,
+  };
 }
 
 export async function saveAiSuggestedMealToDiary(

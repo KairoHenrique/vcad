@@ -32,6 +32,8 @@ export const COLORS = {
   overlay: 'rgba(0, 0, 0, 0.84)',
   danger: '#EF4444',
   dangerSoft: 'rgba(239, 68, 68, 0.14)',
+  success: '#22C55E',
+  successSoft: 'rgba(34, 197, 94, 0.14)',
   heat0: '#121212',
   heat1: '#27272A',
   heat2: '#52525B',

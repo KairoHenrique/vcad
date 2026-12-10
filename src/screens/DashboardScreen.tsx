@@ -5,6 +5,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -41,6 +42,10 @@ import {
   exportBackupJsonAndShare,
   pickAndParseBackupJson,
 } from '../services/backupAndSoundService';
+import {
+  isAppSoundEnabled,
+  setAppSoundEnabled,
+} from '../services/soundPreferencesService';
 import { MonochromeMacroDistribution } from '../components/MonochromeCharts';
 import { TrainingCalendar } from '../components/TrainingCalendar';
 import { APP_VERSION } from '../config/appVersion';
@@ -118,6 +123,16 @@ export const DashboardScreen: React.FC<{
   const [pMetaPeso, setPMetaPeso] = useState('');
   const [pMetaBf, setPMetaBf] = useState('');
   const [pMetaPassos, setPMetaPassos] = useState('');
+  const [soundEnabled, setSoundEnabled] = useState(true);
+
+  useEffect(() => {
+    void isAppSoundEnabled().then(setSoundEnabled);
+  }, []);
+
+  const handleToggleSound = (next: boolean) => {
+    setSoundEnabled(next);
+    void setAppSoundEnabled(next);
+  };
 
   const loadDashboardData = useCallback(async () => {
     const todayIso = getTodayIso();
@@ -800,6 +815,29 @@ export const DashboardScreen: React.FC<{
               </Pressable>
 
               <View style={styles.updateSection}>
+                <Text style={styles.microUpper}>SOM & ALERTAS</Text>
+                <View style={styles.settingToggleRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.settingToggleTitle}>
+                      Som do cronômetro
+                    </Text>
+                    <Text style={styles.cardSubtitle}>
+                      Toca bipe ao terminar o descanso (a vibração continua ativa).
+                    </Text>
+                  </View>
+                  <Switch
+                    value={soundEnabled}
+                    onValueChange={handleToggleSound}
+                    trackColor={{
+                      false: COLORS.borderStrong,
+                      true: COLORS.success,
+                    }}
+                    thumbColor={COLORS.white}
+                  />
+                </View>
+              </View>
+
+              <View style={styles.updateSection}>
                 <Text style={styles.microUpper}>APP</Text>
                 <Text style={[styles.cardSubtitle, { marginBottom: 10 }]}>
                   Versão instalada: {APP_VERSION}. Busca o manifesto público no
@@ -1250,6 +1288,19 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
+  },
+  settingToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginTop: 6,
+  },
+  settingToggleTitle: {
+    color: COLORS.white,
+    fontSize: 14,
+    fontWeight: '700',
+    marginBottom: 2,
   },
   updateCheckBtn: {
     flexDirection: 'row',

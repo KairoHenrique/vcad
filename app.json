@@ -2,7 +2,7 @@
   "expo": {
     "name": "Vcad",
     "slug": "vcad",
-    "version": "2.2.3",
+    "version": "2.2.4",
     "androidStatusBar": {
       "backgroundColor": "#000000",
       "barStyle": "light-content"
@@ -19,7 +19,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.vcad.fitness",
-      "buildNumber": "17",
+      "buildNumber": "18",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "O Vcad usa a câmera para escanear códigos, ler rótulos e tirar fotos de progresso.",
@@ -30,7 +30,7 @@
     },
     "android": {
       "package": "com.vcad.fitness",
-      "versionCode": 17,
+      "versionCode": 18,
       "softwareKeyboardLayoutMode": "resize",
       "backgroundColor": "#000000",
       "adaptiveIcon": {

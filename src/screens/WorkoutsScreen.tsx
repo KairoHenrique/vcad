@@ -88,6 +88,7 @@ export const WorkoutsScreen: React.FC<{
   const [elapsedSec, setElapsedSec] = useState(0);
   const [expandedAnatomyIds, setExpandedAnatomyIds] = useState<Record<string, boolean>>({});
   const [addLiveExModal, setAddLiveExModal] = useState(false);
+  const [liveExerciseListOpen, setLiveExerciseListOpen] = useState(false);
 
   // Filtro Banco de Exercícios & Detalhe Anatômico
   const [selectedCategory, setSelectedCategory] = useState<ExerciseCategory | 'Todos'>('Todos');
@@ -123,6 +124,32 @@ export const WorkoutsScreen: React.FC<{
     }[]
   >([]);
   const [pickExerciseForPlanModal, setPickExerciseForPlanModal] = useState(false);
+
+  // Modal Editar sessão do histórico
+  const [historyEditOpen, setHistoryEditOpen] = useState(false);
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
+  const [editingSessionPlanId, setEditingSessionPlanId] = useState<string | null>(
+    null
+  );
+  const [histNome, setHistNome] = useState('');
+  const [histDataIso, setHistDataIso] = useState('');
+  const [histDuracaoMin, setHistDuracaoMin] = useState('');
+  const [histNotas, setHistNotas] = useState('');
+  const [histIniciadoEm, setHistIniciadoEm] = useState('');
+  const [histFinalizadoEm, setHistFinalizadoEm] = useState('');
+  const [histSetsDraft, setHistSetsDraft] = useState<
+    {
+      localKey: string;
+      exerciseId: string;
+      numeroSerie: number;
+      seriesEsperadasSnapshot: number;
+      repsEsperadasSnapshot: string;
+      pesoInput: string;
+      repsInput: string;
+      isPr: boolean;
+      criadoEm: string;
+    }[]
+  >([]);
 
   const loadAll = useCallback(async () => {
     const [exList, planList, sessList] = await Promise.all([
@@ -433,16 +460,6 @@ export const WorkoutsScreen: React.FC<{
     setLiveDraft({ ...liveDraft, exercises: nextExercises });
   };
 
-  const removeLastSetFromLiveExercise = (exIdx: number) => {
-    if (!liveDraft) return;
-    const nextExercises = [...liveDraft.exercises];
-    const exItem = { ...nextExercises[exIdx] };
-    if (exItem.sets.length <= 1) return;
-    exItem.sets = exItem.sets.slice(0, -1);
-    nextExercises[exIdx] = recomputeExercisePrs(exItem);
-    setLiveDraft({ ...liveDraft, exercises: nextExercises });
-  };
-
   const removeLiveSetAt = (exIdx: number, setIdx: number) => {
     if (!liveDraft) return;
     const nextExercises = [...liveDraft.exercises];
@@ -539,6 +556,105 @@ export const WorkoutsScreen: React.FC<{
         showToast('Treino descartado', undefined, 'info');
       },
     });
+  };
+
+  const openEditHistorySession = (sess: WorkoutSession) => {
+    setEditingSessionId(sess.id);
+    setEditingSessionPlanId(sess.planId);
+    setHistNome(sess.nomeTreino);
+    setHistDataIso(sess.dataIso);
+    setHistDuracaoMin(String(Math.max(1, Math.round(sess.duracaoSeg / 60))));
+    setHistNotas(sess.notas || '');
+    setHistIniciadoEm(sess.iniciadoEm);
+    setHistFinalizadoEm(sess.finalizadoEm);
+    setHistSetsDraft(
+      (sess.sets || []).map((s) => ({
+        localKey: s.id || generateId('hist_set'),
+        exerciseId: s.exerciseId,
+        numeroSerie: s.numeroSerie,
+        seriesEsperadasSnapshot: s.seriesEsperadasSnapshot,
+        repsEsperadasSnapshot: s.repsEsperadasSnapshot,
+        pesoInput: String(s.pesoKg),
+        repsInput: String(s.repsFeitas),
+        isPr: s.isPr,
+        criadoEm: s.criadoEm,
+      }))
+    );
+    setHistoryEditOpen(true);
+  };
+
+  const updateHistSetField = (
+    localKey: string,
+    field: 'pesoInput' | 'repsInput',
+    value: string
+  ) => {
+    setHistSetsDraft((prev) =>
+      prev.map((s) => (s.localKey === localKey ? { ...s, [field]: value } : s))
+    );
+  };
+
+  const removeHistSet = (localKey: string) => {
+    setHistSetsDraft((prev) => {
+      const next = prev.filter((s) => s.localKey !== localKey);
+      // Renumerar por exercício
+      const counters = new Map<string, number>();
+      return next.map((s) => {
+        const n = (counters.get(s.exerciseId) || 0) + 1;
+        counters.set(s.exerciseId, n);
+        return { ...s, numeroSerie: n };
+      });
+    });
+  };
+
+  const handleSaveHistoryEdit = async () => {
+    if (!editingSessionId) return;
+    if (!histNome.trim()) {
+      showToast('Informe o nome do treino', undefined, 'error');
+      return;
+    }
+    const dataIso = histDataIso.trim().slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dataIso)) {
+      showToast('Data inválida', 'Use o formato AAAA-MM-DD', 'error');
+      return;
+    }
+    if (histSetsDraft.length === 0) {
+      showToast('Deixe ao menos 1 série', 'Ou apague o treino do histórico.', 'error');
+      return;
+    }
+
+    const duracaoSeg = Math.max(
+      60,
+      Math.round(parseDecimalBr(histDuracaoMin, 45) * 60)
+    );
+    const sets = histSetsDraft.map((s) => ({
+      exerciseId: s.exerciseId,
+      numeroSerie: s.numeroSerie,
+      seriesEsperadasSnapshot: s.seriesEsperadasSnapshot,
+      repsEsperadasSnapshot: s.repsEsperadasSnapshot,
+      pesoKg: Math.max(0, parseDecimalBr(s.pesoInput, 0)),
+      repsFeitas: Math.max(1, Math.round(parseDecimalBr(s.repsInput, 1))),
+      concluida: true,
+      isPr: s.isPr,
+      criadoEm: s.criadoEm || new Date().toISOString(),
+    }));
+
+    await saveCompletedWorkoutSession({
+      id: editingSessionId,
+      planId: editingSessionPlanId,
+      nomeTreino: histNome.trim(),
+      iniciadoEm: histIniciadoEm || new Date(`${dataIso}T12:00:00`).toISOString(),
+      finalizadoEm: histFinalizadoEm || new Date(`${dataIso}T12:00:00`).toISOString(),
+      dataIso,
+      duracaoSeg,
+      notas: histNotas.trim(),
+      sets,
+    });
+
+    setHistoryEditOpen(false);
+    setEditingSessionId(null);
+    await loadAll();
+    onDataChanged?.();
+    showToast('Histórico atualizado', histNome.trim(), 'success');
   };
 
   // ======================= FICHA BUILDER =======================
@@ -1034,13 +1150,23 @@ export const WorkoutsScreen: React.FC<{
                               const done =
                                 ex.sets.filter((s) => s.concluida).length >=
                                 ex.seriesEsperadas;
+                              const inProgress =
+                                !done &&
+                                ex.sets.some(
+                                  (s) =>
+                                    s.concluida ||
+                                    Number(s.pesoInput.replace(',', '.')) > 0 ||
+                                    Number(s.repsInput) > 0
+                                );
                               return (
                                 <Pressable
                                   key={`${ex.exercise.id}_${i}`}
                                   onPress={() => setLiveFocusIdx(i)}
+                                  accessibilityLabel={`Exercício ${i + 1}${done ? ', concluído' : inProgress ? ', em andamento' : ''}`}
                                   style={[
                                     styles.stepDot,
                                     i === exIdx && styles.stepDotActive,
+                                    inProgress && styles.stepDotInProgress,
                                     done && styles.stepDotDone,
                                   ]}
                                 />
@@ -1069,6 +1195,14 @@ export const WorkoutsScreen: React.FC<{
                                 : COLORS.white
                             }
                           />
+                        </Pressable>
+
+                        <Pressable
+                          style={styles.stepNavBtn}
+                          onPress={() => setLiveExerciseListOpen(true)}
+                          accessibilityLabel="Ver todos os exercícios"
+                        >
+                          <Ionicons name="menu" size={18} color={COLORS.white} />
                         </Pressable>
                       </View>
 
@@ -1189,11 +1323,18 @@ export const WorkoutsScreen: React.FC<{
                                 s.concluida && styles.setRowDone,
                               ]}
                             >
-                              <View style={{ width: 28 }}>
+                              <View style={styles.setNumCell}>
                                 <Text style={styles.setNumText}>
                                   {s.numeroSerie}
                                   {isExtra ? '+' : ''}
                                 </Text>
+                                {s.isPr && (
+                                  <Ionicons
+                                    name="trophy"
+                                    size={11}
+                                    color="#FACC15"
+                                  />
+                                )}
                               </View>
 
                               <Pressable
@@ -1255,11 +1396,6 @@ export const WorkoutsScreen: React.FC<{
                               />
 
                               <View style={styles.setCheckCell}>
-                                {s.isPr && (
-                                  <View style={styles.prBadge}>
-                                    <Text style={styles.prBadgeText}>PR</Text>
-                                  </View>
-                                )}
                                 <Pressable
                                   style={[
                                     styles.checkBtn,
@@ -1320,19 +1456,6 @@ export const WorkoutsScreen: React.FC<{
                               Adicionar Série
                             </Text>
                           </Pressable>
-
-                          {exItem.sets.length > 1 && (
-                            <Pressable
-                              style={styles.removeSetBtn}
-                              onPress={() =>
-                                removeLastSetFromLiveExercise(exIdx)
-                              }
-                            >
-                              <Text style={styles.removeSetBtnText}>
-                                - Série
-                              </Text>
-                            </Pressable>
-                          )}
                         </View>
 
                       </View>
@@ -1554,27 +1677,42 @@ export const WorkoutsScreen: React.FC<{
                         {formatDateTimeBr(sess.finalizadoEm)}
                       </Text>
                     </View>
-                    <Pressable
-                      onPress={() =>
-                        confirmAction({
-                          title: 'Apagar Registro de Treino?',
-                          message: 'Esta sessão será removida do histórico.',
-                          confirmLabel: 'Apagar',
-                          destructive: true,
-                          onConfirm: async () => {
-                            await deleteWorkoutSession(sess.id);
-                            await loadAll();
-                            onDataChanged?.();
-                          },
-                        })
-                      }
-                    >
-                      <Ionicons
-                        name="trash-outline"
-                        size={18}
-                        color={COLORS.danger}
-                      />
-                    </Pressable>
+                    <View style={styles.historyActionsRow}>
+                      <Pressable
+                        style={styles.historyActionBtn}
+                        onPress={() => openEditHistorySession(sess)}
+                        accessibilityLabel="Editar treino do histórico"
+                      >
+                        <Ionicons
+                          name="create-outline"
+                          size={18}
+                          color={COLORS.white}
+                        />
+                      </Pressable>
+                      <Pressable
+                        style={styles.historyActionBtn}
+                        onPress={() =>
+                          confirmAction({
+                            title: 'Apagar Registro de Treino?',
+                            message: 'Esta sessão será removida do histórico.',
+                            confirmLabel: 'Apagar',
+                            destructive: true,
+                            onConfirm: async () => {
+                              await deleteWorkoutSession(sess.id);
+                              await loadAll();
+                              onDataChanged?.();
+                            },
+                          })
+                        }
+                        accessibilityLabel="Apagar treino do histórico"
+                      >
+                        <Ionicons
+                          name="trash-outline"
+                          size={18}
+                          color={COLORS.danger}
+                        />
+                      </Pressable>
+                    </View>
                   </View>
 
                   <View style={styles.metaStatsStrip}>
@@ -1856,6 +1994,207 @@ export const WorkoutsScreen: React.FC<{
                 onPress={handleSaveCustomExercise}
               >
                 <Text style={styles.finishBtnText}>Salvar exercício</Text>
+              </Pressable>
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {/* ==================== MODAL: LISTA DE EXERCÍCIOS DO TREINO AO VIVO ==================== */}
+      <Modal
+        visible={liveExerciseListOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setLiveExerciseListOpen(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.modalSheet,
+              {
+                maxHeight: '80%',
+                paddingBottom: Math.max(insets.bottom, 16) + 16,
+              },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>
+                Exercícios do treino
+              </Text>
+              <Pressable onPress={() => setLiveExerciseListOpen(false)}>
+                <Ionicons name="close" size={24} color={COLORS.white} />
+              </Pressable>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {(liveDraft?.exercises || []).map((ex, i) => {
+                const doneCount = ex.sets.filter((s) => s.concluida).length;
+                const done = doneCount >= ex.seriesEsperadas;
+                const isCurrent = i === liveFocusIdx;
+                return (
+                  <Pressable
+                    key={`${ex.exercise.id}_list_${i}`}
+                    style={[
+                      styles.exerciseListRow,
+                      isCurrent && styles.exerciseListRowActive,
+                    ]}
+                    onPress={() => {
+                      setLiveFocusIdx(i);
+                      setLiveExerciseListOpen(false);
+                    }}
+                    accessibilityLabel={`${ex.exercise.nome}, ${doneCount} de ${ex.seriesEsperadas} séries`}
+                  >
+                    <Text style={styles.exerciseListIndex}>{i + 1}</Text>
+                    <Text style={styles.exerciseListName} numberOfLines={1}>
+                      {ex.exercise.nome}
+                    </Text>
+                    <Text style={styles.exerciseListProgress}>
+                      {doneCount}/{ex.seriesEsperadas}
+                    </Text>
+                    {done ? (
+                      <View style={styles.exerciseListDoneIcon}>
+                        <Ionicons name="checkmark" size={14} color={COLORS.black} />
+                      </View>
+                    ) : (
+                      <View style={{ width: 22 }} />
+                    )}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ==================== MODAL: EDITAR HISTÓRICO DE TREINO ==================== */}
+      <Modal
+        visible={historyEditOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setHistoryEditOpen(false)}
+      >
+        <KeyboardAvoidingView style={styles.modalOverlay} behavior="padding">
+          <View
+            style={[
+              styles.modalSheet,
+              {
+                maxHeight: '92%',
+                paddingBottom: Math.max(insets.bottom, 16) + 16,
+              },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Editar histórico</Text>
+              <Pressable onPress={() => setHistoryEditOpen(false)}>
+                <Ionicons name="close" size={24} color={COLORS.white} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              <Text style={styles.inputLabel}>Nome do treino</Text>
+              <TextInput
+                style={styles.textInput}
+                value={histNome}
+                onChangeText={setHistNome}
+                placeholder="Ex: Peito A"
+                placeholderTextColor={COLORS.textMuted}
+              />
+
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1.2 }}>
+                  <Text style={styles.inputLabel}>Data (AAAA-MM-DD)</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    value={histDataIso}
+                    onChangeText={setHistDataIso}
+                    placeholder="2026-12-08"
+                    placeholderTextColor={COLORS.textMuted}
+                    autoCapitalize="none"
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.inputLabel}>Duração (min)</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    value={histDuracaoMin}
+                    onChangeText={setHistDuracaoMin}
+                    keyboardType="number-pad"
+                    placeholder="45"
+                    placeholderTextColor={COLORS.textMuted}
+                  />
+                </View>
+              </View>
+
+              <Text style={styles.inputLabel}>Notas</Text>
+              <TextInput
+                style={[styles.textInput, { minHeight: 56 }]}
+                value={histNotas}
+                onChangeText={setHistNotas}
+                multiline
+                placeholder="Observações do treino…"
+                placeholderTextColor={COLORS.textMuted}
+              />
+
+              <Text style={[styles.sectionLabel, { marginTop: 4 }]}>
+                SÉRIES ({histSetsDraft.length})
+              </Text>
+              {histSetsDraft.map((s) => {
+                const exName =
+                  exerciseMap.get(s.exerciseId)?.nome || 'Exercício';
+                return (
+                  <View key={s.localKey} style={styles.histSetRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.histSetExName} numberOfLines={1}>
+                        {exName} · S{s.numeroSerie}
+                        {s.isPr ? ' · PR' : ''}
+                      </Text>
+                      <View style={styles.histSetInputs}>
+                        <TextInput
+                          style={[styles.setInput, { width: 72 }]}
+                          keyboardType="decimal-pad"
+                          value={s.pesoInput}
+                          onChangeText={(txt) =>
+                            updateHistSetField(s.localKey, 'pesoInput', txt)
+                          }
+                          placeholder="kg"
+                          placeholderTextColor={COLORS.textDisabled}
+                        />
+                        <Text style={styles.histSetX}>×</Text>
+                        <TextInput
+                          style={[styles.setInput, { width: 56 }]}
+                          keyboardType="number-pad"
+                          value={s.repsInput}
+                          onChangeText={(txt) =>
+                            updateHistSetField(s.localKey, 'repsInput', txt)
+                          }
+                          placeholder="reps"
+                          placeholderTextColor={COLORS.textDisabled}
+                        />
+                      </View>
+                    </View>
+                    <Pressable
+                      style={styles.histSetDelete}
+                      onPress={() => removeHistSet(s.localKey)}
+                      accessibilityLabel="Remover série"
+                    >
+                      <Ionicons
+                        name="trash-outline"
+                        size={16}
+                        color={COLORS.danger}
+                      />
+                    </Pressable>
+                  </View>
+                );
+              })}
+
+              <Pressable
+                style={[styles.finishBtn, { marginTop: 14, marginBottom: 20 }]}
+                onPress={() => void handleSaveHistoryEdit()}
+              >
+                <Text style={styles.finishBtnText}>Salvar alterações</Text>
               </Pressable>
             </ScrollView>
           </View>
@@ -2215,8 +2554,50 @@ const styles = StyleSheet.create({
     width: 18,
     backgroundColor: COLORS.white,
   },
+  stepDotInProgress: {
+    backgroundColor: '#FACC15',
+  },
   stepDotDone: {
-    backgroundColor: COLORS.textSecondary,
+    backgroundColor: COLORS.success,
+  },
+  exerciseListRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderRadius: RADIUS.md,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  exerciseListRowActive: {
+    backgroundColor: COLORS.bgSecondary,
+  },
+  exerciseListIndex: {
+    width: 26,
+    color: COLORS.textMuted,
+    fontSize: 13,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  exerciseListName: {
+    flex: 1,
+    color: COLORS.white,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  exerciseListProgress: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  exerciseListDoneIcon: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: COLORS.success,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   activeBanner: {
     flexDirection: 'row',
@@ -2401,6 +2782,40 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     fontSize: 12,
     fontWeight: '700',
+  },
+  historyActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  historyActionBtn: {
+    padding: 6,
+  },
+  histSetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  histSetExName: {
+    color: COLORS.white,
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 6,
+  },
+  histSetInputs: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  histSetX: {
+    color: COLORS.textMuted,
+    fontWeight: '800',
+  },
+  histSetDelete: {
+    padding: 8,
   },
   emptyLiveCard: {
     backgroundColor: COLORS.card,
@@ -2588,23 +3003,18 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     paddingVertical: 0,
   },
+  setNumCell: {
+    width: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
   setCheckCell: {
-    width: 72,
+    width: 64,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
     gap: 4,
-  },
-  prBadge: {
-    backgroundColor: COLORS.white,
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-    borderRadius: 3,
-  },
-  prBadgeText: {
-    color: COLORS.black,
-    fontSize: 9,
-    fontWeight: '900',
   },
   setDeleteBtn: {
     width: 28,
@@ -2648,18 +3058,6 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     fontSize: 12,
     fontWeight: '700',
-  },
-  removeSetBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: RADIUS.sm,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  removeSetBtnText: {
-    color: COLORS.textMuted,
-    fontSize: 12,
-    fontWeight: '600',
   },
   outlineFullBtn: {
     flexDirection: 'row',

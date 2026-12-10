@@ -1,10 +1,10 @@
 {
-  "version": "2.2.3",
-  "versionCode": 17,
+  "version": "2.2.4",
+  "versionCode": 18,
   "minVersionCode": 1,
-  "title": "Vcad 2.2.3",
-  "notes": "Coach registra treino feito no histórico; buscar atualização nas configs.",
-  "publishedAt": "2026-12-08",
-  "apkUrl": "https://github.com/KairoHenrique/vcad/releases/download/v2.2.3/Vcad.apk",
+  "title": "Vcad 2.2.4",
+  "notes": "Editar histórico de treino, bolinhas de status (verde/amarelo) e menu no treino ao vivo, PR com troféu, cronômetro regressivo ao vivo na notificação Android, config de som do cronômetro, busca de alimentos por relevância, horário no Coach IA, botão de descer chat e receitas do Coach em 1 toque.",
+  "publishedAt": "2026-12-10",
+  "apkUrl": "https://github.com/KairoHenrique/vcad/releases/download/v2.2.4/Vcad.apk",
   "force": false
 }

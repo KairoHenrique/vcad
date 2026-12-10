@@ -1,5 +1,6 @@
 /**
- * Busca tolerante a acento e erro leve de digitação (ex: "pao" → "Pão", "arros" → "Arroz").
+ * Busca tolerante a acento e erro leve de digitação (ex: "pao" → "Pão", "arros" → "Arroz"),
+ * com pontuação de relevância para priorizar correspondências exatas e prefixos.
  */
 
 export function normalizeForSearch(value: string): string {
@@ -36,27 +37,46 @@ function levenshtein(a: string, b: string): number {
 
 function wordFuzzyMatch(haystackWord: string, queryWord: string): boolean {
   if (!queryWord) return true;
-  if (haystackWord.includes(queryWord) || queryWord.includes(haystackWord)) {
-    return true;
-  }
-  if (queryWord.length < 3) return false;
+  if (haystackWord.includes(queryWord)) return true;
+  if (queryWord.length < 3 || haystackWord.length < 3) return false;
   const maxDist = queryWord.length <= 4 ? 1 : 2;
+  if (Math.abs(haystackWord.length - queryWord.length) > maxDist) return false;
   return levenshtein(haystackWord, queryWord) <= maxDist;
 }
 
-export function textMatchesQuery(haystack: string, query: string): boolean {
+/**
+ * Retorna pontuação de relevância (>0 quando casa, 0 quando não casa):
+ * 100 = igual exato | 85 = começa com | 70 = palavra começa com | 55 = contém | 30 = fuzzy
+ */
+export function scoreTextMatch(haystack: string, query: string): number {
   const h = normalizeForSearch(haystack);
   const q = normalizeForSearch(query);
-  if (!q) return true;
-  if (h.includes(q)) return true;
-  if (h.replace(/\s+/g, '').includes(q.replace(/\s+/g, ''))) return true;
+  if (!q) return 1;
+  if (!h) return 0;
+
+  if (h === q) return 100;
+  if (h.startsWith(q)) return 85;
+
+  const hayTokens = h.split(/[^a-z0-9]+/).filter(Boolean);
+  if (hayTokens.some((ht) => ht === q)) return 80;
+  if (hayTokens.some((ht) => ht.startsWith(q))) return 70;
+  if (h.includes(q)) return 55;
+  if (h.replace(/\s+/g, '').includes(q.replace(/\s+/g, ''))) return 50;
 
   const queryTokens = q.split(/\s+/).filter(Boolean);
-  const hayTokens = h.split(/[^a-z0-9]+/).filter(Boolean);
-
-  if (queryTokens.every((qt) => hayTokens.some((ht) => wordFuzzyMatch(ht, qt)))) {
-    return true;
+  if (queryTokens.length > 0 && queryTokens.every((qt) => hayTokens.some((ht) => ht.includes(qt)))) {
+    return 45;
+  }
+  if (
+    queryTokens.length > 0 &&
+    queryTokens.every((qt) => hayTokens.some((ht) => wordFuzzyMatch(ht, qt)))
+  ) {
+    return 25;
   }
 
-  return false;
+  return 0;
+}
+
+export function textMatchesQuery(haystack: string, query: string): boolean {
+  return scoreTextMatch(haystack, query) > 0;
 }

@@ -36,6 +36,7 @@ import {
   AiConversation,
   AiProviderId,
   AiSuggestedMeal,
+  AiSuggestedRecipe,
   AiSuggestedWorkoutPlan,
   AiSuggestedWorkoutSession,
 } from '../types/models';
@@ -51,7 +52,9 @@ import {
   getUserProfile,
   markAiPlanSavedInMessage,
   markAiSessionSavedInMessage,
+  markAiRecipeSavedInMessage,
   saveAiSuggestedMealToDiary,
+  saveAiSuggestedRecipe,
   saveAiSuggestedWorkoutPlan,
   saveAiSuggestedWorkoutSession,
 } from '../database/db';
@@ -121,6 +124,9 @@ export const CoachAiScreen: React.FC<{
   const { showToast, confirmAction } = useUI();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const isNearBottomRef = useRef(true);
+  const initialScrolledRef = useRef(false);
+  const [showScrollDownBtn, setShowScrollDownBtn] = useState(false);
   const reducedMotion = useReducedMotion();
 
   const [settings, setSettings] = useState<AiCoachSettings>(DEFAULT_AI_SETTINGS);
@@ -364,6 +370,7 @@ export const CoachAiScreen: React.FC<{
         suggestedPlans: reply.plans,
         suggestedMeals: reply.meals,
         suggestedSessions: reply.sessions,
+        suggestedRecipes: reply.recipes,
       });
       setMessages((prev) => [...prev, savedAssistant]);
       const convList = await getAiConversations();
@@ -476,6 +483,39 @@ export const CoachAiScreen: React.FC<{
     }
   };
 
+  const handleSaveSuggestedRecipe = async (
+    messageId: string,
+    recipeIndex: number,
+    recipe: AiSuggestedRecipe
+  ) => {
+    try {
+      const saved = await saveAiSuggestedRecipe(recipe);
+      await markAiRecipeSavedInMessage(messageId, recipeIndex);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId
+            ? {
+                ...m,
+                savedRecipeIndexes: [
+                  ...(m.savedRecipeIndexes || []),
+                  recipeIndex,
+                ],
+              }
+            : m
+        )
+      );
+      onMealSaved?.();
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      showToast(
+        'Receita salva!',
+        `${saved.nome} · ${Math.round(saved.kcalTotal)} kcal (${saved.rendimentoPorcoes} porç.)`,
+        'success'
+      );
+    } catch (err: any) {
+      showToast('Erro ao salvar receita', err?.message, 'error');
+    }
+  };
+
   return (
     <View style={styles.container}>
       {/* Barra superior — coach pessoal */}
@@ -558,17 +598,35 @@ export const CoachAiScreen: React.FC<{
         />
       </View>
 
-      <ScrollView
-        ref={scrollRef}
-        contentContainerStyle={styles.chatContent}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() => {
-          if (messages.length > 0) {
-            scrollRef.current?.scrollToEnd({ animated: true });
-          }
-        }}
-      >
+      <View style={styles.chatAreaWrap}>
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={styles.chatContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          scrollEventThrottle={16}
+          onScroll={(e) => {
+            const { layoutMeasurement, contentOffset, contentSize } =
+              e.nativeEvent;
+            const distanceFromBottom =
+              contentSize.height - (contentOffset.y + layoutMeasurement.height);
+            const nearBottom = distanceFromBottom < 90;
+            isNearBottomRef.current = nearBottom;
+            const shouldShow =
+              !nearBottom &&
+              contentSize.height > layoutMeasurement.height + 60;
+            if (shouldShow !== showScrollDownBtn) {
+              setShowScrollDownBtn(shouldShow);
+            }
+          }}
+          onContentSizeChange={() => {
+            if (messages.length > 0 && isNearBottomRef.current) {
+              const animated = initialScrolledRef.current;
+              initialScrolledRef.current = true;
+              scrollRef.current?.scrollToEnd({ animated });
+            }
+          }}
+        >
         {messages.length === 0 ? (
           <Animated.View
             entering={
@@ -906,6 +964,108 @@ export const CoachAiScreen: React.FC<{
                       </View>
                     );
                   })}
+
+                {!isUser &&
+                  msg.suggestedRecipes &&
+                  msg.suggestedRecipes.map((recipe, rIdx) => {
+                    const alreadySaved = (msg.savedRecipeIndexes || []).includes(
+                      rIdx
+                    );
+                    const totKcal = recipe.ingredientes.reduce(
+                      (a, i) => a + i.kcal,
+                      0
+                    );
+                    const totP = recipe.ingredientes.reduce(
+                      (a, i) => a + i.proteina,
+                      0
+                    );
+                    const totC = recipe.ingredientes.reduce(
+                      (a, i) => a + i.carbo,
+                      0
+                    );
+                    const totG = recipe.ingredientes.reduce(
+                      (a, i) => a + i.gordura,
+                      0
+                    );
+                    return (
+                      <View
+                        key={`${msg.id}_rec_${rIdx}`}
+                        style={styles.suggestedPlanCard}
+                      >
+                        <View style={styles.planCardTop}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.planBadge}>
+                              Receita · {recipe.rendimentoPorcoes}{' '}
+                              {recipe.rendimentoPorcoes === 1
+                                ? 'porção'
+                                : 'porções'}
+                            </Text>
+                            <Text style={styles.planCardTitle}>
+                              {recipe.nome}
+                            </Text>
+                            <Text style={styles.planCardSub}>
+                              {Math.round(totKcal)} kcal · P{' '}
+                              {formatNumBr(totP, 0)}g · C{' '}
+                              {formatNumBr(totC, 0)}g · G{' '}
+                              {formatNumBr(totG, 0)}g
+                            </Text>
+                          </View>
+                        </View>
+
+                        <View style={{ marginTop: 6, gap: 3 }}>
+                          {recipe.ingredientes.map((ing, iIdx) => (
+                            <Text key={iIdx} style={styles.planExLine}>
+                              • {ing.nome} ({Math.round(ing.gramas)}g) —{' '}
+                              {Math.round(ing.kcal)} kcal
+                            </Text>
+                          ))}
+                        </View>
+
+                        {recipe.preparoNotas ? (
+                          <Text
+                            style={[
+                              styles.planCardSub,
+                              { marginTop: 6, marginBottom: 4 },
+                            ]}
+                          >
+                            {recipe.preparoNotas}
+                          </Text>
+                        ) : null}
+
+                        <PressableScale
+                          style={[
+                            styles.savePlanOneTapBtn,
+                            alreadySaved && styles.savePlanOneTapBtnDone,
+                          ]}
+                          onPress={() =>
+                            handleSaveSuggestedRecipe(msg.id, rIdx, recipe)
+                          }
+                          disabled={alreadySaved}
+                          haptic="light"
+                        >
+                          <Ionicons
+                            name={
+                              alreadySaved
+                                ? 'checkmark-circle'
+                                : 'restaurant-outline'
+                            }
+                            size={17}
+                            color={alreadySaved ? COLORS.white : COLORS.black}
+                          />
+                          <Text
+                            style={[
+                              styles.savePlanOneTapText,
+                              alreadySaved && { color: COLORS.white },
+                            ]}
+                          >
+                            {alreadySaved
+                              ? 'Salva em Receitas'
+                              : 'Salvar em Receitas'}
+                          </Text>
+                        </PressableScale>
+                      </View>
+                    );
+                  })}
               </Animated.View>
             );
           })
@@ -921,7 +1081,22 @@ export const CoachAiScreen: React.FC<{
             <TypingDots />
           </Animated.View>
         )}
-      </ScrollView>
+        </ScrollView>
+
+        {showScrollDownBtn && messages.length > 0 && (
+          <Pressable
+            style={styles.scrollDownFab}
+            onPress={() => {
+              isNearBottomRef.current = true;
+              setShowScrollDownBtn(false);
+              scrollRef.current?.scrollToEnd({ animated: true });
+            }}
+            accessibilityLabel="Ir para o final do chat"
+          >
+            <Ionicons name="chevron-down" size={20} color={COLORS.white} />
+          </Pressable>
+        )}
+      </View>
 
       {/* Composer sobe junto com o teclado */}
       <KeyboardStickyView offset={{ closed: 0, opened: 0 }}>
@@ -1696,6 +1871,28 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.4,
+  },
+  chatAreaWrap: {
+    flex: 1,
+    position: 'relative',
+  },
+  scrollDownFab: {
+    position: 'absolute',
+    right: 14,
+    bottom: 12,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: COLORS.cardElevated,
+    borderWidth: 1,
+    borderColor: COLORS.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
   },
   chatContent: {
     padding: SPACING.lg,
